@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeft, ArrowUp, Camera, Hand, Map as MapIcon, MapPin, Menu, MessageCircle, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, ArrowUp, Camera, Hand, Map as MapIcon, MapPin, Maximize, Menu, MessageCircle, type LucideIcon } from 'lucide-react'
 import { campusGuideUrl, githubUrl } from '@/lib/site'
 import type { KeyId } from '@/lib/ssn-world/controls-keys'
 import { KeyList } from './key-list'
@@ -12,7 +12,7 @@ import { focus } from './ui'
 const LINK = `underline underline-offset-2 ${focus}`
 /** Room for a thumb without pushing the lines apart. */
 const TALL = 'in-data-[hands=touch]:py-3.5'
-const ICONS: Record<string, LucideIcon> = { jump: ArrowUp, emotes: Hand, map: MapIcon, goto: MapPin, menu: Menu, leave: ArrowLeft, chat: MessageCircle, photo: Camera }
+const ICONS: Record<string, LucideIcon> = { jump: ArrowUp, emotes: Hand, map: MapIcon, goto: MapPin, menu: Menu, full: Maximize, leave: ArrowLeft, chat: MessageCircle, photo: Camera }
 /** Buttons that are words on the screen, drawn here as the same words. */
 const WORDS: Record<string, string> = { view: 'fpp', walk: 'w a s d', semester: 'sem 1', status: '9:40', look: 'drag' }
 const KEYED = new Set(['act', 'emotes', 'view', 'photo', 'map', 'goto', 'menu', 'chat', 'semester', 'avatar', 'people', 'music', 'games'])

@@ -28,20 +28,32 @@ const FEEL: { [K in keyof Happenings]?: (detail: Happenings[K]) => number | numb
   ride: () => 14,
 }
 
-const useShort = () => useSyncExternalStore(listener => {
-  const match = matchMedia('(max-height: 480px)')
-  match.addEventListener('change', listener)
-  return () => match.removeEventListener('change', listener)
-}, () => matchMedia('(max-height: 480px)').matches, () => false)
+/** The heights at which the buttons are laid out afresh: a phone on its side, then with the browser's bars showing, then a small one with them showing. */
+const HEIGHTS = [480, 370, 316] as const
+const heights = () => HEIGHTS.map(height => matchMedia(`(max-height: ${height}px)`))
+const watchHeight = (listener: () => void) => {
+  const all = heights()
+  all.forEach(match => match.addEventListener('change', listener))
+  return () => all.forEach(match => match.removeEventListener('change', listener))
+}
+/** How many of those the screen is under. */
+const useSqueeze = () => useSyncExternalStore(watchHeight, () => heights().filter(match => match.matches).length, () => 0)
 
 /** Which small buttons sit round the big one. Sports hide most of them: every tap is a shot. */
 const ROUND: Record<Doing, readonly ('jump' | 'bell' | 'stand' | 'emotes' | 'view' | 'run' | 'leave')[]> = {
   walk: ['jump', 'emotes', 'view'], ride: ['bell', 'view', 'leave'], carried: ['view', 'leave'], seated: ['stand', 'emotes', 'view'], chase: ['jump', 'run', 'view'],
   hoops: ['jump', 'leave'], cricket: ['leave'], football: ['leave'], pong: ['leave'], dance: [], table: [],
 }
-/** Distances from the corner to each button, in pixels: an arc for the thumb, flatter when the phone is on its side. */
-const ARC = { jump: [80, 96], emotes: [124, 24], view: [6, 104] } as const
-const FLAT = { jump: [122, 18], emotes: [194, 14], view: [6, 98] } as const
+/**
+ * Distances from the corner to each button, in pixels: an arc for the thumb, flatter when the phone is on its side. With less height than that
+ * there is no room under the menu button, so they make one row, and in the end one that begins where the dock does.
+ */
+const LAYOUTS = [
+  { jump: [80, 96], emotes: [124, 24], view: [6, 104] },
+  { jump: [122, 18], emotes: [194, 14], view: [6, 98] },
+  { jump: [122, 18], emotes: [194, 14], view: [250, 14] },
+  { jump: [176, 18], emotes: [248, 14], view: [304, 14] },
+] as const
 
 type ControlsProps = {
   world: World
@@ -61,7 +73,8 @@ type ControlsProps = {
 export function Controls({ world, ticker, view, photo, busy, emoting, onEmoting, onEmote, onView }: ControlsProps) {
   const touch = useHands() === 'touch'
   const { left, size } = useSyncExternalStore(onHandling, handling, plainHandling)
-  const short = useShort()
+  const squeeze = useSqueeze()
+  const short = squeeze > 0
   const [doing, setDoing] = useState<Doing>('walk')
   const [hurry, setHurry] = useState(true)
   const [out, setOut] = useState('')
@@ -128,12 +141,13 @@ export function Controls({ world, ticker, view, photo, busy, emoting, onEmoting,
       delete dataset.emoting
       style.removeProperty('--emotes')
     }
-  }, [emoting, touch, left, short, size, doing])
+  }, [emoting, touch, left, squeeze, size, doing])
 
   const side = left ? 'left' : 'right'
   const spot = ([across, up]: readonly [number, number]): React.CSSProperties => ({ [side]: across, bottom: up })
-  const layout = short ? FLAT : ARC
-  const scale = Math.min(SIZES[size], short ? 1.08 : 2)
+  const layout = LAYOUTS[squeeze]
+  // In the lowest layout there is exactly room for the normal size: smaller ones would draw in under the dock.
+  const scale = squeeze === 3 ? 1 : Math.min(SIZES[size], squeeze === 2 ? 1 : short ? 1.08 : 2)
   // In pixels all through, like the distances between them: with large text on, rounder buttons would lie over each other. Their size has a setting of its own.
   // The emotes lie over the other small ones, which step out from under them.
   const has = emoting && touch ? ROUND[doing].filter(each => each === 'emotes') : ROUND[doing]
@@ -197,6 +211,7 @@ export function Controls({ world, ticker, view, photo, busy, emoting, onEmoting,
           html[data-emoting=left] [data-remarks]{left:calc(var(--left) + 270px);right:calc(var(--right) + 128px)}
           body:has(dialog[open] [data-wide]) [data-remarks]{visibility:hidden}
         }
+        @media (max-height:370px){html[data-hands=touch][data-emoting] [data-corner]{visibility:hidden}}
         @media (prefers-reduced-motion:reduce){[data-thin]{transition:none;opacity:1!important}}
         html[data-hands=touch][data-moving] [data-thin]{opacity:.7}
         body:has([data-prompt]:not([hidden]),[data-playing],[data-hints]) [data-first-keys]{opacity:0}
@@ -252,8 +267,8 @@ function FirstThumbs({ world, ticker, above }: { world: World; ticker: Ticker; /
   const words = `${ROOMY} pointer-events-none absolute whitespace-nowrap rounded bg-[#0f1418]/70 px-2 py-1 text-xs text-white transition-opacity duration-500`
   return (
     <>
-      <p data-thumbs className={`${words} bottom-[calc(var(--bottom)+142px)] ${left ? 'right-[calc(var(--right)+4px)]' : 'left-[calc(var(--left)+4px)]'} ${walked ? 'opacity-0' : ''}`}>push to walk</p>
-      <p data-thumbs style={{ '--above': `${Math.round(above + 14)}px` } as React.CSSProperties} className={`${words} ${left ? 'left-[calc(var(--left)+4px)]' : 'right-[calc(var(--right)+4px)]'} bottom-[calc(var(--bottom)+var(--above))] [@media(max-height:480px)]:bottom-[calc(var(--bottom)+56px)] [@media(max-height:480px)]:left-1/2 [@media(max-height:480px)]:right-auto [@media(max-height:480px)]:-translate-x-1/2 ${looked ? 'opacity-0' : ''}`}>drag elsewhere to look</p>
+      <p data-thumbs className={`${words} bottom-[calc(var(--bottom)+142px)] [@media(max-height:316px)]:bottom-[calc(var(--bottom)+66px)]! ${left ? 'right-[calc(var(--right)+4px)] [@media(max-height:316px)]:right-[calc(var(--right)+134px)]!' : 'left-[calc(var(--left)+4px)] [@media(max-height:316px)]:left-[calc(var(--left)+134px)]!'} ${walked ? 'opacity-0' : ''}`}>push to walk</p>
+      <p data-thumbs style={{ '--above': `${Math.round(above + 14)}px` } as React.CSSProperties} className={`${words} ${left ? 'left-[calc(var(--left)+4px)]' : 'right-[calc(var(--right)+4px)]'} bottom-[calc(var(--bottom)+var(--above))] [@media(max-height:480px)]:bottom-[calc(var(--bottom)+56px)] [@media(max-height:370px)]:bottom-[calc(var(--bottom)+94px)]! [@media(max-height:480px)]:left-1/2 [@media(max-height:480px)]:right-auto [@media(max-height:480px)]:-translate-x-1/2 ${looked ? 'opacity-0' : ''}`}>drag elsewhere to look</p>
     </>
   )
 }

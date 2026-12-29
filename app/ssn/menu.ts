@@ -52,6 +52,7 @@ export const SCREEN: readonly { title: string; buttons: readonly Button[] }[] = 
       { id: 'map', name: 'the little map', note: 'you are the arrow. press it for the whole campus' },
       { id: 'goto', name: 'go to', note: 'pick any place or person and be there at once' },
       { id: 'menu', name: 'menu', note: 'weather, settings, photos and this page' },
+      { id: 'full', on: 'touch', name: 'full screen', note: 'puts the browser\'s bars away. it is gone once they are' },
       { id: 'leave', name: 'the arrow, top corner', note: 'leaves the campus for the rest of the site' },
     ],
   },

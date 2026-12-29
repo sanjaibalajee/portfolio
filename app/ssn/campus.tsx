@@ -24,6 +24,8 @@ import { Controls, Way } from './controls'
 import { COVERED, hideCovered } from './covered'
 import { watchDialogs } from './dialogs'
 import { act, stop } from './doing'
+import { fullOnEntry, goFull, leaveFull } from './full'
+import { FullButton, SwipeUp, TurnIt } from './full-button'
 import { gamesOf } from './games-badge'
 import { meaningNow, watchHands } from './hands'
 import { GoToButton } from './goto-button'
@@ -268,15 +270,21 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
   }, [ask, study])
 
   useEffect(() => root.current ? aloneOnPage(root.current) : undefined, [])
+  // The rest of the site has no use for the whole screen.
+  useEffect(() => () => void leaveFull(), [])
 
   useEffect(() => {
     const html = document.documentElement
     const { overflow, overscrollBehavior } = html.style
+    const { backgroundColor } = document.body.style
     html.style.overflow = 'hidden'
     html.style.overscrollBehavior = 'none'
+    // An iPhone shows a little of the page while its bars slide, and white would flash.
+    document.body.style.backgroundColor = '#16202a'
     return () => {
       html.style.overflow = overflow
       html.style.overscrollBehavior = overscrollBehavior
+      document.body.style.backgroundColor = backgroundColor
     }
   }, [])
 
@@ -500,7 +508,12 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
     setBuild(old => ({ quality, round: old.round + 1 }))
   }
 
+  /** Gets the browser out of the way. Has to be called from a tap. */
+  const fill = async () => {
+    if (!(await goFull())) say('your browser won\'t give up its bars')
+  }
   const go = (id: string) => {
+    if (fullOnEntry()) void goFull()
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     setPanel(null)
     if (!world) {
@@ -686,7 +699,7 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
   useLayoutEffect(() => hideCovered(), [panel, menu, walking])
 
   return (
-    <div ref={root} style={EDGES} data-light={light || undefined} className="fixed inset-0 z-40 select-none overflow-clip bg-gradient-to-b from-[#1b2b3a] via-[#2b3a44] to-[#16202a] text-white [-webkit-touch-callout:none] [color-scheme:dark]">
+    <div ref={root} data-campus style={EDGES} data-light={light || undefined} className="fixed inset-0 z-40 select-none overflow-clip bg-gradient-to-b from-[#1b2b3a] via-[#2b3a44] to-[#16202a] text-white [-webkit-touch-callout:none] [color-scheme:dark]">
       <div className={`absolute inset-0 grid place-items-center overflow-hidden transition-opacity duration-1000 motion-reduce:transition-none ${showing ? 'opacity-0' : ''}`}>
         <div className="h-[62%] w-[150%] max-w-[1700px] -translate-y-[16%] text-[#d6e4ea] [transform-style:flat] sm:w-[94%] sm:[transform:translateY(-14%)_perspective(1400px)_rotateX(48deg)] opacity-60">{plan}</div>
       </div>
@@ -713,14 +726,19 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
         {hud && <Way world={world} ticker={ticker} />}
         {hud && games && <Arriving of={LATER.games} world={world} ticker={ticker} />}
         {walking && social && <Arriving of={LATER.voice} world={world} ticker={ticker} />}
-        {hud && ready && !running && !result && (
-          <button type="button" onClick={event => {
-            letGo(event)
-            attend()
-          }} data-thin data-semester aria-keyshortcuts="T" className={`[[data-playing]~&]:hidden pointer-events-auto flex min-h-11 touch-manipulation items-center gap-2 rounded-lg px-3 text-xs hover:bg-black/85 pointer-fine:min-h-9 ${glass} ${focus}`}>
-            <CapInline id="semester" />
-            <span className="text-left">attend semester {nextSemester(world) + 1}{settled && !recall('best', 0, isNumber) && <span className="block text-[min(0.6875rem,14px)] text-white/70">five classes, one clock</span>}</span>
-          </button>
+        {hud && (
+          <div className="flex max-w-full items-start gap-2 empty:hidden [@media(max-height:480px)]:max-w-[208px]">
+            {ready && !running && !result && (
+              <button type="button" onClick={event => {
+                letGo(event)
+                attend()
+              }} data-thin data-semester aria-keyshortcuts="T" className={`[[data-playing]~*_&]:hidden pointer-events-auto flex min-h-11 min-w-0 touch-manipulation items-center gap-2 rounded-lg px-3 text-xs hover:bg-black/85 pointer-fine:min-h-9 ${glass} ${focus}`}>
+                <CapInline id="semester" />
+                <span className="text-left">attend semester {nextSemester(world) + 1}{settled && !recall('best', 0, isNumber) && <span className="block text-[min(0.6875rem,14px)] text-white/70">five classes, one clock</span>}</span>
+              </button>
+            )}
+            <FullButton onPress={() => void fill()} />
+          </div>
         )}
         {hud && result && !running && (
           <Arriving of={LATER.result} result={result} best={result.score !== null && result.score <= recall('best', Infinity, isNumber)} onNext={attend} onClose={() => world.quests.dismiss()} />
@@ -738,7 +756,7 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
       {hud && (
         <>
           <div {...CORNER} className={`${ROOMY} pointer-events-none absolute right-[var(--right)] top-[var(--top)] flex flex-col items-end gap-3 in-data-[hands=touch]:gap-[8px]`}>
-            <Arriving of={LATER.mini} fallback={<div className="size-[min(7rem,112px)] rounded-xl border border-white/25 bg-[#0f1418]/60 md:size-[160px] [@media(max-height:480px)]:size-[112px]" />} world={world} campus={campus} ticker={ticker} onOpen={() => open('map')} />
+            <Arriving of={LATER.mini} fallback={<div className="size-[min(7rem,112px)] rounded-xl border border-white/25 bg-[#0f1418]/60 md:size-[160px] [@media(max-height:480px)]:size-[112px] [@media(max-height:316px)]:size-[88px]! [@media(max-height:270px)]:hidden" />} world={world} campus={campus} ticker={ticker} onOpen={() => open('map')} />
             <div className="flex max-w-[112px] flex-wrap justify-end gap-[8px]">
               <GoToButton onPress={() => open('goto')} />
               <IconButton icon={Menu} label="menu" words className="hidden in-data-[hands=touch]:grid in-data-[hands=touch]:w-[52px]" onPress={() => open('menu')} />
@@ -836,6 +854,9 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
       )}
 
       <Credits walking={walking} onMore={() => open('help')} />
+      {/* Last, so that it stays above any panel when those are put back on top. */}
+      {walking && <SwipeUp world={world} />}
+      {walking && <TurnIt world={world} />}
     </div>
   )
 }

@@ -10,6 +10,12 @@ export const metadata = {
   { url: '/images/ssn-campus.jpg', width: 1200, height: 630, alt: 'The clock tower at SSN College of Engineering, drawn in 3D' }),
   authors: [{ name: siteName, url: githubUrl }],
   creator: siteName,
+  // From an icon on the home screen it opens with no browser round it. On an iPhone that is the only way to the whole screen.
+  manifest: '/ssn/app.webmanifest',
+  icons: { apple: '/ssn/icon-180.png' },
+  appleWebApp: { capable: true, title: 'ssn campus', statusBarStyle: 'black-translucent' as const },
+  // Next writes only the newer name for it, and older iphones know this one.
+  other: { 'apple-mobile-web-app-capable': 'yes' },
 }
 export const viewport: Viewport = { viewportFit: 'cover', interactiveWidget: 'resizes-content', themeColor: '#16202a' }
 
