@@ -33,8 +33,8 @@ export class Visitor {
   closed = 0
   onTick?: (tick: Extract<FromServer, { type: 'tick' }>) => void
 
-  constructor(base: string, code: string, { origin = ORIGIN, key = randomBytes(8).toString('hex'), keep = true, version = VERSION, reads = true } = {}) {
-    this.socket = new WebSocket(`${base.replace('http', 'ws')}/campus/${code}?v=${version}&me=${key}`, { origin, perMessageDeflate: false })
+  constructor(base: string, code: string, { origin = ORIGIN, key = randomBytes(8).toString('hex'), keep = true, version = VERSION, reads = true, voice = false } = {}) {
+    this.socket = new WebSocket(`${base.replace('http', 'ws')}/campus/${code}?v=${version}&me=${key}${voice ? '&voice=1' : ''}`, { origin, perMessageDeflate: false })
     this.socket.binaryType = 'arraybuffer'
     this.socket.on('error', () => {
       this.closed ||= 1006

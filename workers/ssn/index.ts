@@ -127,7 +127,7 @@ const worker = {
     if (!CAMPUS_CODE.test(name) || !socket) return reply('null', 404)
     const me = url.searchParams.get('me') ?? ''
     // A new request, so the address itself never travels further than this.
-    return env.CAMPUSES.get(env.CAMPUSES.idFromName(name)).fetch(`https://campus/${name}?me=${encodeURIComponent(me)}&name=${readName(url.searchParams.get('name')) ?? ''}&from=${address}`, { headers: { Upgrade: 'websocket' } })
+    return env.CAMPUSES.get(env.CAMPUSES.idFromName(name)).fetch(`https://campus/${name}?me=${encodeURIComponent(me)}&name=${readName(url.searchParams.get('name')) ?? ''}&from=${address}${url.searchParams.get('voice') === '1' ? '&voice=1' : ''}`, { headers: { Upgrade: 'websocket' } })
   },
 }
 export default worker
@@ -181,7 +181,7 @@ export class SsnCampus {
     if (this.room.isFull(key, address)) return turnAway(CLOSE.full)
     const [client, server] = Object.values(new WebSocketPair())
     this.ctx.acceptWebSocket(server)
-    const person = this.room.join(this.seatFor(server), key, address, readName(url.searchParams.get('name')))
+    const person = this.room.join(this.seatFor(server), key, address, readName(url.searchParams.get('name')), url.searchParams.get('voice') === '1')
     if (person) {
       this.sockets.set(person, server)
       this.keep(person)
@@ -253,9 +253,9 @@ export class SsnCampus {
   }
 
   private keep(person: Person) {
-    const { slot, key, address, ref, name, called, look, where, closed, listening, shown, placed, silencedUntil, joinedAt, spot, spotAt, state, quiet, pinged, voice, relayed } = person
+    const { slot, key, address, ref, name, called, look, where, closed, listening, shown, placed, silencedUntil, joinedAt, spot, spotAt, state, quiet, pinged, speaks, voice, relayed } = person
     this.sockets.get(person)?.serializeAttachment({
-      slot, key, address, ref, name, called, look, where, closed, listening, shown, placed, silencedUntil, joinedAt, spot, spotAt, state, quiet, pinged, voice, relayed, code: this.code,
+      slot, key, address, ref, name, called, look, where, closed, listening, shown, placed, silencedUntil, joinedAt, spot, spotAt, state, quiet, pinged, speaks, voice, relayed, code: this.code,
     } satisfies Kept)
   }
 

@@ -170,7 +170,7 @@ export function startServer({
         else socket.send(bytes)
       },
       close: status => end(socket, status),
-    }, /^[0-9a-f]{16}$/.test(me) ? me : randomBytes(8).toString('hex'), address, readName(asked.get('name')))
+    }, /^[0-9a-f]{16}$/.test(me) ? me : randomBytes(8).toString('hex'), address, readName(asked.get('name')), asked.get('voice') === '1')
     report(code, room)
     if (!person) return turnAway(socket, CLOSE.full)
     socket.on('message', (data, isBinary) => {

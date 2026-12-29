@@ -488,7 +488,7 @@ export function createLive(stage: Stage, endpoint: string): Live {
     const asked = campus === greetedOn ? me.name : wish
     let current: WebSocket
     try {
-      current = new WebSocket(`${server.base.replace(/^http/, 'ws')}/campus/${campus}?v=${VERSION}&me=${key}${asked === null ? '' : `&name=${asked}`}`)
+      current = new WebSocket(`${server.base.replace(/^http/, 'ws')}/campus/${campus}?v=${VERSION}&voice=1&me=${key}${asked === null ? '' : `&name=${asked}`}`)
     } catch {
       // For example a plain address from a secure page.
       return tryAgain(MUCH_LATER)

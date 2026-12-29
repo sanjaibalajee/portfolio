@@ -2,7 +2,7 @@
 
 /**
  * Goes up whenever the bytes in wire.ts change. A page and a server that disagree leave each other alone.
- * Not for a new kind of message that an old page can ignore and a new page only sends once the server has shown it knows it, as with voice.
+ * Not for something new that a page says it knows when it connects, is only sent if it does, and only uses once the server has offered it, as with voice.
  */
 export const VERSION = 6
 

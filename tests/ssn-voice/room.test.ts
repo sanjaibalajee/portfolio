@@ -16,9 +16,9 @@ function withVoice({ party = false } = {}) {
   const asking: Person[] = []
   const torn: string[] = []
   const room: Room = new Room({ now: () => now, later() {}, score() {}, keep() {}, remember() {}, admit: person => void asking.push(person), tearUp: user => void torn.push(user) }, { party })
-  const join = (key: string, x: number | null = 0, address = key) => {
+  const join = (key: string, x: number | null = 0, address = key, speaks = true) => {
     const heard: FromServer[] = []
-    const person = room.join({ send: bytes => void heard.push(readServer(new Uint8Array(bytes).buffer) as FromServer), close() {} }, key, address)
+    const person = room.join({ send: bytes => void heard.push(readServer(new Uint8Array(bytes).buffer) as FromServer), close() {} }, key, address, null, speaks)
     assert.ok(person)
     const says = (bytes: Uint8Array) => room.hear(person.slot, bytes)
     if (x !== null) says(encodeState(at({ x, z: 10 })))
@@ -62,6 +62,19 @@ test('nobody is in the call before they have their pass, and everybody hears whe
   assert.deepEqual(b.talkers(), [a.person.ref])
   room.leave(a.person.slot)
   assert.deepEqual([b.talkers(), torn], [[], ['relay-a']], 'their pass is torn up when the line drops')
+})
+
+test('a page from before there was voice hears nothing of it, so what it says it has read still adds up', () => {
+  const { join } = withVoice()
+  const [old, a] = [join('old', 0, 'old', false), join('a')]
+  const before = old.person.sent
+  for (let i = 0; i < 3; i++) {
+    a.enter()
+    a.says(encodeVoice(false))
+  }
+  old.says(encodeVoice(true))
+  assert.deepEqual([old.all('voices').length, old.all('pass').length, old.person.sent], [0, 0, before])
+  assert.ok(a.all('voices').length > 6)
 })
 
 test('a pass for somebody who has gone meanwhile is torn up', () => {

@@ -47,6 +47,8 @@ export type Keepsake = Profile & {
   /** Sweeps in a row without a word, and the ping time seen at the last one. Counted, not timed, so a clock that jumps can't empty the campus. */
   quiet: number
   pinged: number
+  /** Their page knows what voice is. An older one would leave its messages out of what it says it has read, and in the end be dropped for not listening. */
+  speaks: boolean
   /** In the call, and who the relay knows them as, or ''. */
   voice: boolean
   relayed: string
@@ -220,8 +222,8 @@ export class Room {
     return people >= SEATS || neighbours >= this.limits.perAddress
   }
 
-  /** Null when full. `wish` is the name they would like. */
-  join(seat: Seat, key: string, address: string, wish: number | null = null): Person | null {
+  /** Null when full. `wish` is the name they would like, and `speaks` whether their page can do voice. */
+  join(seat: Seat, key: string, address: string, wish: number | null = null, speaks = false): Person | null {
     if (this.isFull(key, address)) return null
     for (const old of this.people.values()) {
       if (old.key !== key) continue
@@ -234,7 +236,7 @@ export class Room {
     const silencedUntil = Math.max(this.chat.silencedUntil(key, now), this.limits.party ? 0 : this.waryUntil(address, now))
     const person = this.seatPerson(seat, {
       slot: this.freeSlot(), key, address, ref: mix(key, this.salt), name: this.freeName(key, wish), called: '', look: firstLook(key), where: 0, closed: false, listening: true,
-      shown: false, placed: false, silencedUntil, joinedAt: now, spot: 0, spotAt: 0, state: stillState(), quiet: 0, pinged: 0, voice: false, relayed: '',
+      shown: false, placed: false, silencedUntil, joinedAt: now, spot: 0, spotAt: 0, state: stillState(), quiet: 0, pinged: 0, speaks, voice: false, relayed: '',
     }, true)
     const people: Arrival[] = []
     for (const other of this.people.values()) if (other.shown) people.push(this.arrival(other, now))
@@ -250,7 +252,7 @@ export class Room {
     this.tell(person, encodeJukebox(this.songViews()))
     this.tell(person, encodeGames(this.gameViews()))
     for (const [key, bytes] of Object.entries(this.shelf)) if (Number(key) >= COMMON_SHELVES) this.tell(person, encodeShelved(Number(key), 0, bytes))
-    if (this.host.admit) this.tell(person, encodeVoices(this.voices()))
+    if (this.host.admit && speaks) this.tell(person, encodeVoices(this.voices()))
     this.host.keep(person)
     this.host.remember()
     this.stir()
@@ -559,8 +561,13 @@ export class Room {
     return [...this.people.values()].filter(({ voice }) => voice).map(({ ref }) => ref)
   }
 
+  private tellVoices() {
+    const voices = encodeVoices(this.voices())
+    for (const person of this.people.values()) if (person.speaks) this.tell(person, voices)
+  }
+
   private call(person: Person, now: number) {
-    if (!this.host.admit || person.voice || person.calling) return
+    if (!this.host.admit || !person.speaks || person.voice || person.calling) return
     const taken = [...this.people.values()].filter(({ voice, calling }) => voice || calling).length
     const no: NoVoice | null = this.judge(person.key, now) || this.isSilenced(person, now) ? 'muted' : taken >= VOICE_SEATS ? 'full' : take(person.calls, now, CALLS.rate, CALLS.burst) ? null : 'later'
     if (no) return this.tell(person, encodePass(null, no))
@@ -580,7 +587,7 @@ export class Room {
     person.relayed = found.user
     // Before anybody hears that they are there, so that nobody rings them too early.
     this.tell(person, encodePass(found.pass))
-    this.tellAll(encodeVoices(this.voices()))
+    this.tellVoices()
     this.host.keep(person)
     this.dropDeaf()
   }
@@ -591,7 +598,7 @@ export class Room {
     if (person.relayed) this.host.tearUp?.(person.relayed)
     person.voice = false
     person.relayed = ''
-    this.tellAll(encodeVoices(this.voices()))
+    this.tellVoices()
     this.host.keep(person)
   }
 
@@ -740,7 +747,7 @@ export class Room {
     const allowance = (left: number) => ({ left, at: now })
     const person: Person = {
       // Whoever was written down before there was voice has neither.
-      ...keepsake, voice: keepsake.voice ?? false, relayed: keepsake.relayed ?? '', calling: false, seat, stateAt: now, heard: counted, sent: 0, read: 0, counted, arriving: false, moved: false, changed: false, held: null, wanted: null, pace: new Pace(),
+      ...keepsake, speaks: keepsake.speaks ?? false, voice: keepsake.voice ?? false, relayed: keepsake.relayed ?? '', calling: false, seat, stateAt: now, heard: counted, sent: 0, read: 0, counted, arriving: false, moved: false, changed: false, held: null, wanted: null, pace: new Pace(),
       messages: allowance(MESSAGES.burst), mistakes: allowance(MISTAKES.burst), jumps: allowance(JUMPS.burst), scores: allowance(SCORES.burst),
       looks: allowance(LOOKS.burst), nudges: allowance(NUDGE.burst), songs: allowance(SONGS.burst), reports: allowance(REPORTS.burst),
       games: allowance(GAME.burst), plays: allowance(PLAYS.burst), notes: allowance(NOTES.burst), moves: allowance(MOVES.burst), names: allowance(RENAMES.burst),
