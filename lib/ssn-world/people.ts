@@ -4,6 +4,7 @@ import { startAnimals, PERCHES } from './animals'
 import type { Beast } from './animals-ground'
 import type { InSteps } from './bit-by-bit'
 import { ACT, blankDraw, DANCES, emoteAct, Figures, gait, LOOK_ROWS, POSTURE, SEAT, setDance } from './figure'
+import { swingOf, type Stunt } from './people-acts'
 import { stepOf } from './people-acts'
 import { random } from './geo'
 import { startCrowd, ease, hash, type Agent, type Around, type Gathering, type Hazard } from './people-crowd'
@@ -156,7 +157,7 @@ export function* startPeople(stage: Stage): InSteps<People> {
 
   const self = body()
   let pose = 0
-  const showVisitor = (one: Body, at: THREE.Vector3, yaw: number, riding: keyof typeof RIDER | null, emote: number, emoteAt: number, lift: number, row: number, delta: number, seated = false, lean = 0) => {
+  const showVisitor = (one: Body, at: THREE.Vector3, yaw: number, riding: keyof typeof RIDER | null, emote: number, emoteAt: number, lift: number, row: number, delta: number, seated = false, lean = 0, stunt: Stunt | null = null) => {
     const ride = riding ? RIDER[riding] : null
     const tall = figures.heightOf(row, 0.5)
     const [x, z] = ride ? [at.x + Math.sin(yaw) * ride.back, at.z + Math.cos(yaw) * ride.back] : [at.x, at.z]
@@ -166,7 +167,9 @@ export function* startPeople(stage: Stage): InSteps<People> {
     const since = stage.time - emoteAt
     const emoting = entry && since >= 0 && since < entry.seconds ? entry.act : ACT.none
     const act = riding ? RIDING[riding] : seated ? ACT.seat : lift > 0.03 ? ACT.jump : emoting
+    const swing = stunt && !riding && !seated ? swingOf(stunt, stage.time) : 0
     if (ride) [one.act, one.weight] = [act, 1]
+    else if (stunt && swing) [one.act, one.weight] = [stunt.act, swing]
     else perform(one, act, delta)
     const y = at.y + lift + (ride ? ride.seat - SEAT * tall : seated ? (BENCH - SEAT * tall) * (one.act === ACT.seat ? one.weight : 0) : 0)
     Object.assign(draw, blankDraw())
@@ -208,7 +211,7 @@ export function* startPeople(stage: Stage): InSteps<People> {
       visitor.heading = remote.yaw
       visitor.lean += ((remote.riding === 'cycle' ? THREE.MathUtils.clamp((turned * remote.speed) / 9.8, -0.5, 0.5) : 0) - visitor.lean) * ease(6, delta)
       const seated = remote.speed < 0.1 && indoors.id === 'common-room' && !!seatAt(remote.position.x, remote.position.z)
-      const top = showVisitor(visitor, remote.position, visitor.yaw, remote.riding, remote.emote, remote.emoteAt, 0, visitor.row, delta, seated, visitor.lean)
+      const top = showVisitor(visitor, remote.position, visitor.yaw, remote.riding, remote.emote, remote.emoteAt, 0, visitor.row, delta, seated, visitor.lean, stage.stunts?.get(remote.id) ?? null)
       visitor.tag.text = remote.name
       visitor.tag.at.set(visitor.x, top + 0.22, visitor.z)
       if (visitor.tag.at.distanceToSquared(camera.position) < 34 * 34) stage.tags.push(visitor.tag)
@@ -225,7 +228,7 @@ export function* startPeople(stage: Stage): InSteps<People> {
     if (player.view !== 'first' && player.enabled) {
       // A scooter passes for a buggy in `riding` until that list knows about scooters; the walker says which it really is.
       const { mount = player.riding, lean = 0 } = player as Player & { mount?: keyof typeof RIDER | null; lean?: number }
-      showVisitor(self, player.position, player.yaw, player.riding && mount, player.emote, player.emoteAt, player.lift, OWN, delta, player.seated, lean)
+      showVisitor(self, player.position, player.yaw, player.riding && mount, player.emote, player.emoteAt, player.lift, OWN, delta, player.seated, lean, stage.stunts?.get(0) ?? null)
       self.scale = 1
     } else self.fresh = true
   }

@@ -152,6 +152,7 @@ export function createAudio(stage: Stage): AudioSystem {
   hear('bat', ({ quality }) => play('bat', { rate: 0.8 + 0.25 * quality }, 0.25 + 0.15 * quality))
   hear('wicket', () => play('wicket', { rate: 0.85 }, 0.28))
   hear('crowd', ({ mood }) => play(mood === 'cheer' ? 'cheer' : 'groan', { pan: between(-0.3, 0.3), rate: between(0.92, 1.06) }, 0.35))
+  hear('hit', ({ at, kind }) => play('kick', { ...place(at, 5, 60), rate: kind === 'punch' ? between(1.35, 1.6) : between(0.72, 0.84) }, 0.45))
   hear('emote', () => play('emote', varied(), 0.22))
 
   const crowns = landOf(stage.campus)?.crowns

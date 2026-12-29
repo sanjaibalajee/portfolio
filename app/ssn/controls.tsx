@@ -7,6 +7,7 @@ import type { KeyId } from '@/lib/ssn-world/controls-keys'
 import { buzz, handling, onHandling, plainHandling, SIZES } from '@/lib/ssn-world/controls-settings'
 import { recall, remember } from '@/lib/ssn-world/memory'
 import type { Happenings, View } from '@/lib/ssn-world/stage'
+import { Blows } from './blows'
 import { act, brace, doingOf, getUp, isSport, layersOf, lendHands, racing, stop, wayOut, type Doing } from './doing'
 import { setLayers } from './hands'
 import { CapInline, useHands } from './keys'
@@ -26,6 +27,7 @@ const FEEL: { [K in keyof Happenings]?: (detail: Happenings[K]) => number | numb
   goal: () => [25, 50, 25, 50, 60],
   pickup: () => [12, 40, 24],
   ride: () => 14,
+  hit: ({ kind }) => (kind === 'kick' ? [20, 30, 34] : 24),
 }
 
 /** The heights at which the buttons are laid out afresh: a phone on its side, then with the browser's bars showing, then a small one with them showing. */
@@ -49,10 +51,10 @@ const ROUND: Record<Doing, readonly ('jump' | 'bell' | 'stand' | 'emotes' | 'vie
  * there is no room under the menu button, so they make one row, and in the end one that begins where the dock does.
  */
 const LAYOUTS = [
-  { jump: [80, 96], emotes: [124, 24], view: [6, 104] },
-  { jump: [122, 18], emotes: [194, 14], view: [6, 98] },
-  { jump: [122, 18], emotes: [194, 14], view: [250, 14] },
-  { jump: [176, 18], emotes: [248, 14], view: [304, 14] },
+  { jump: [80, 96], emotes: [124, 24], view: [6, 104], blows: [[80, 164], [134, 164]] },
+  { jump: [122, 18], emotes: [194, 14], view: [6, 98], blows: [[122, 86], [176, 86]] },
+  { jump: [122, 18], emotes: [194, 14], view: [250, 14], blows: [[192, 72], [246, 72]] },
+  { jump: [176, 18], emotes: [248, 14], view: [304, 14], blows: [[192, 84], [248, 72]] },
 ] as const
 
 type ControlsProps = {
@@ -183,8 +185,10 @@ export function Controls({ world, ticker, view, photo, busy, emoting, onEmoting,
             stop(world)
           }} className={`pointer-events-auto flex min-h-11 items-center gap-2 rounded-lg px-3.5 text-sm hover:bg-black/85 ${glass} ${focus}`}><CapInline id={race && doing === 'ride' ? 'leave' : 'stop'} />{out}{race && doing === 'ride' && ' the race'}</button>
         )}
+        {!touch && !gone && doing === 'walk' && <Blows world={world} ticker={ticker} />}
         {touch && !gone && (
           <>
+            {doing === 'walk' && !emoting && <Blows world={world} ticker={ticker} spots={layout.blows.map(spot)} />}
             {has.includes('jump') && <button type="button" aria-label="jump" {...pressOnce(() => world.walker.hop())} style={spot(layout.jump)} className={`${marked} size-[60px]`}><ArrowUp size={22} aria-hidden="true" />jump</button>}
             {has.includes('bell') && <button type="button" aria-label="ring the bell" {...pressOnce(() => world.walker.hop())} style={spot(layout.jump)} className={`${marked} size-[60px]`}><Bell size={20} aria-hidden="true" />bell</button>}
             {has.includes('stand') && <button type="button" onClick={() => getUp(world)} style={spot(layout.jump)} className={`${small} size-[60px] text-[11px] font-semibold leading-tight`}>get up</button>}

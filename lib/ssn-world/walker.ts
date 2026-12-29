@@ -161,6 +161,8 @@ export class Walker implements Player {
   private calm = false
   private wobble = 0
   private velocity = new THREE.Vector2()
+  /** What is left of a shove. */
+  private knocked = new THREE.Vector2()
   private rise = 0
   /** Steps taken so far, with fractions: a foot comes down at every whole one, the left on the even. */
   stride = 0
@@ -485,7 +487,22 @@ export class Walker implements Player {
     } else this.eager = 0.14
   }
 
+  shove(x: number, z: number) {
+    if (!this.enabled || this.mount || this.carried || this.seated) return
+    this.knocked.set(x, z)
+    this.dipping -= Math.min(1.4, Math.hypot(x, z) * 0.16)
+  }
+
+  faceTo(yaw: number) {
+    // Through your own eyes the picture would jump.
+    if (this.view === 'first' || this.mount || this.carried) return
+    const turn = wrap(yaw - this.yaw)
+    this.yaw += turn
+    if (this.view !== 'above') this.glance = wrap(this.glance - turn)
+  }
+
   stand([x, z]: Point, [lx, lz]: Point) {
+    this.knocked.set(0, 0)
     this.riding = this.mount = null
     this.carried = false
     this.emote = -1
@@ -740,6 +757,7 @@ export class Walker implements Player {
       this.yield()
     }
     if (!this.mount) this.settle(delta)
+    this.reel(delta)
     // Running on by itself into a wall is nobody's idea of fun.
     this.blockedFor = fingers.onwards && this.speed < 0.4 ? this.blockedFor + delta : 0
     if (this.blockedFor > 1.6) fingers.unlock()
@@ -751,6 +769,17 @@ export class Walker implements Player {
     this.slip.multiplyScalar(Math.exp(-delta * 9))
     this.swing *= Math.exp(-delta * 7)
     if (this.speed > 0.6) this.emote = -1
+  }
+
+  /** Goes the way it was shoved, as far as the walls allow. */
+  private reel(delta: number) {
+    const { knocked } = this
+    const fast = knocked.length()
+    if (!fast) return
+    if (this.mount || fast < 0.2) return void knocked.set(0, 0)
+    const steps = Math.ceil((fast * delta) / 0.2)
+    for (let i = 0; i < steps; i++) if (!this.advance((knocked.x * delta) / steps, (knocked.y * delta) / steps)) break
+    knocked.multiplyScalar(Math.exp(-delta * 6))
   }
 
   /** From behind, your body turns the way you go while the camera stays put, then comes round after you. */

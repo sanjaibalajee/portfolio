@@ -52,6 +52,8 @@ export const KEYS = [
 
   row('act', ['KeyE'], 'do the thing on offer', 'campus', 'doing', { pad: 2 }),
   ...EMOTES.slice(0, NUMBERS.length).map((emote, i) => row(`emote-${i + 1}` as EmoteId, [NUMBERS[i]], emote, 'campus', 'doing')),
+  row('punch', ['KeyY'], 'punch whoever is in front of you', 'campus', 'doing'),
+  row('kick', ['Semicolon'], 'kick them', 'campus', 'doing'),
   row('emotes', ['KeyB'], 'all the emotes', 'campus', 'doing'),
   row('photo', ['KeyP'], 'take a photo', 'campus', 'doing'),
   row('semester', ['KeyT'], 'attend a semester', 'campus', 'doing'),
@@ -122,10 +124,10 @@ export function codeOf(id: KeyId, layers: readonly Layer[]): string | null {
 
 const NAMES: Record<string, string> = {
   Space: 'space', ShiftLeft: 'shift', ShiftRight: 'shift', Enter: 'enter', NumpadEnter: 'enter', Escape: 'esc', PageUp: 'pg up', PageDown: 'pg dn',
-  ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Comma: ',', Period: '.', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', NumpadAdd: '+', NumpadSubtract: '-',
+  ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Comma: ',', Period: '.', Semicolon: ';', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', NumpadAdd: '+', NumpadSubtract: '-',
 }
 /** Keys whose print depends on the layout. */
-const PRINTED = /^(Key[A-Z]|Comma|Period|Minus|Equal|Bracket(Left|Right))$/
+const PRINTED = /^(Key[A-Z]|Comma|Period|Semicolon|Minus|Equal|Bracket(Left|Right))$/
 
 /** What is printed on a key, as far as the browser will say. */
 export function letterOf(code: string, layout?: ReadonlyMap<string, string>) {
