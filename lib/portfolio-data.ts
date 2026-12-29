@@ -10,7 +10,7 @@ export type Experience = {
 
 const introParts = [
   "hi, i'm sanjai. i build ",
-  { text: 'backends', tone: 'blue' },
+  { text: 'full stack applications', tone: 'blue' },
   ', ',
   { text: 'ios apps', tone: 'amber' },
   ' and ',

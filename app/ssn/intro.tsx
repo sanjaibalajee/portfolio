@@ -3,7 +3,7 @@ import { nameOf } from '@/lib/ssn-live/protocol'
 import { savedCalled, savedName, saveCalled } from '@/lib/ssn-world/my-name'
 import { pressedEarly } from './first-tap'
 import { coveredBy } from './social-read'
-import { campusGuideUrl } from '@/lib/site'
+import { campusGuideUrl, githubUrl } from '@/lib/site'
 import { savedStart, startLabel, STARTS, type StartId } from './start'
 import { focus } from './ui'
 
@@ -142,7 +142,7 @@ export function Intro({ state, fell, step, friends, eager, you, onChange, onWalk
       <div className="pointer-events-auto -mx-1 -mb-1 min-h-0 max-w-xl overflow-y-auto overscroll-contain px-1 pb-1 [scrollbar-width:none] [text-shadow:0_1px_3px_rgb(0_0_0/.75)]">
         <h1 className={`text-[min(2rem,34px)] font-semibold leading-tight tracking-tight sm:text-5xl [@media(max-height:480px)]:text-3xl ${tight ? '[@media(max-height:480px)]:hidden' : ''}`}>ssn, 2021 to 2025</h1>
         <p className={`mt-3 max-w-md text-sm leading-relaxed text-white/90 [@media(max-height:480px)]:mt-1 [@media(max-height:480px)]:max-w-xl [@media(max-height:480px)]:leading-snug ${tight ? 'hidden' : ''}`}>
-          my college in chennai, rebuilt to walk around in. cycle it, get rained on, find the coffee, and keep your attendance above 75%.
+          i&apos;m <a href={githubUrl} target="_blank" rel="noopener" className={`rounded-sm font-semibold text-[#ffcf4a] underline underline-offset-2 in-data-[hands=touch]:py-3 ${focus}`}>sanjai balajee</a>, and this is my college in chennai, rebuilt to walk around in. cycle it, get rained on, find the coffee, and keep your attendance above 75%.
           {friends && <span className="mt-2 block text-[#ffcf4a]">someone sent you this link. they are already inside, probably late.</span>}
         </p>
 

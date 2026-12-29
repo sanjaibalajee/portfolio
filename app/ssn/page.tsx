@@ -1,12 +1,16 @@
 import type { Viewport } from 'next'
 import { connection } from 'next/server'
-import { pageMetadata } from '@/lib/site'
+import { githubUrl, pageMetadata, siteName } from '@/lib/site'
 import { Campus } from './campus'
 import { LISTEN } from './first-tap'
 import { Plan } from './plan'
 
-export const metadata = pageMetadata('/ssn', 'ssn campus', 'A small live game set on a walkable 3D model of SSN College of Engineering. Walk it, cycle it, be late for class in it.',
-  { url: '/images/ssn-campus.jpg', width: 1200, height: 630, alt: 'The clock tower at SSN College of Engineering, drawn in 3D' })
+export const metadata = {
+  ...pageMetadata('/ssn', 'ssn campus', 'A small live game set on a walkable 3D model of SSN College of Engineering. Made by Sanjai Balajee. Walk it, cycle it, be late for class in it.',
+  { url: '/images/ssn-campus.jpg', width: 1200, height: 630, alt: 'The clock tower at SSN College of Engineering, drawn in 3D' }),
+  authors: [{ name: siteName, url: githubUrl }],
+  creator: siteName,
+}
 export const viewport: Viewport = { viewportFit: 'cover', interactiveWidget: 'resizes-content', themeColor: '#16202a' }
 
 // Worked out by next.config.ts from what is in the files, and written in here when the site is built.

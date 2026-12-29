@@ -1,6 +1,6 @@
 import type { World } from '@/lib/ssn-world'
 
-const CREDIT = ['ssn / map data © OpenStreetMap contributors (ODbL)', 'buildings, trees and ground traced from Esri World Imagery']
+const CREDIT = ['ssn, made by sanjai balajee / sanjaibalajee.com/ssn', 'map data © OpenStreetMap contributors (ODbL)', 'buildings, trees and ground traced from Esri World Imagery']
 
 /** Draws one more frame and saves it with the credit line. The canvas is only readable straight after drawing. */
 export async function savePhoto(world: World) {

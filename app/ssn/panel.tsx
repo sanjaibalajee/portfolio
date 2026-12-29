@@ -9,7 +9,7 @@ import { COFFEES } from '@/lib/ssn-world/coffee-spots'
 import { isNumber, recall } from '@/lib/ssn-world/memory'
 import { VIEWS, type View } from '@/lib/ssn-world/stage'
 import type { Campus } from '@/lib/ssn-world/types'
-import { campusGuideUrl } from '@/lib/site'
+import { campusGuideUrl, githubUrl } from '@/lib/site'
 import type { Target } from './arrive'
 import { shut } from './dialogs'
 import { scoreText } from './format'
@@ -302,7 +302,14 @@ export function Panel(props: PanelProps) {
         {tab === 'help' && <Help touch={touch} />}
       </div>
       {/* Held sideways the cross in the corner is already under a thumb, and there is no height to spare. */}
-      {tab === 'menu' ? <div className="flex shrink-0 justify-end border-t border-white/15 px-4 py-2.5 [@media(max-height:480px)]:hidden">{leave}</div>
+      {tab === 'menu' ? (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 border-t border-white/15 px-4 py-2.5 max-sm:pt-0 [@media(max-height:480px)]:hidden">
+          <p className="text-xs text-white/75 max-sm:w-full">
+            made by<a href={githubUrl} target="_blank" rel="noopener" className={`inline-flex min-h-11 touch-manipulation items-center px-2 font-semibold text-[#ffcf4a] underline underline-offset-2 ${focus}`}>sanjai balajee</a>· class of 2025
+          </p>
+          {leave}
+        </div>
+      )
         : touch && (
           <div className="flex shrink-0 [@media(max-height:480px)]:hidden gap-2 border-t border-white/15 px-4 py-2.5">
             <button type="button" data-back onClick={() => onTab('menu')} aria-label="back to the menu" className={button.quiet}>menu</button>

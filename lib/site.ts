@@ -1,8 +1,9 @@
 export const siteUrl = new URL('https://www.sanjaibalajee.com')
+export const githubUrl = 'https://github.com/sanjaibalajee'
 /** How to help build the campus at /ssn. */
 export const campusGuideUrl = 'https://github.com/sanjaibalajee/portfolio/blob/main/CONTRIBUTING.md'
 export const siteName = 'sanjai balajee'
-export const siteDescription = 'backends, ios apps and agents. notes from sanjai balajee.'
+export const siteDescription = 'full stack applications, ios apps and agents. notes from sanjai balajee.'
 
 export function pageMetadata(path: string, title: string, description: string, image = { url: '/og/home', width: 1200, height: 630, alt: siteName }) {
   const url = new URL(path, siteUrl).href
@@ -42,5 +43,5 @@ export const publicPages = [
 
 export const socialLinks = [
   { href: 'mailto:sanjaibalajee@icloud.com', label: 'email' },
-  { href: 'https://github.com/sanjaibalajee', label: 'github' },
+  { href: githubUrl, label: 'github' },
 ] as const

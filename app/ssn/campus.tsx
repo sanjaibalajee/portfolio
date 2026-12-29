@@ -11,6 +11,7 @@ import { handling } from '@/lib/ssn-world/controls-settings'
 import type { KeyId } from '@/lib/ssn-world/controls-keys'
 import { wantCalendar } from '@/lib/ssn-world/festival-tell'
 import { attachLand } from '@/lib/ssn-world/land-data'
+import { githubUrl } from '@/lib/site'
 import { isNumber, recall, remember } from '@/lib/ssn-world/memory'
 import type { Result } from '@/lib/ssn-world/semester'
 import { wish } from '@/lib/ssn-world/sound-levels'
@@ -137,7 +138,7 @@ function Credits({ walking, onMore }: { walking: boolean; onMore: () => void }) 
     <p className="pointer-events-none absolute bottom-[2px] left-[calc(var(--left)-6px)] max-w-[calc(100%-20px)] rounded bg-black/80 px-[6px] text-[10px] leading-[16px] text-white *:pointer-events-auto">
       <a href="https://www.openstreetmap.org/copyright" className={away}>map data © OpenStreetMap contributors (ODbL)</a>
       <button type="button" aria-expanded={walking ? undefined : all} onClick={walking ? onMore : () => setAll(!all)} className={`${link} ml-[2px] px-[6px] underline ${button}`}>credits</button>
-      <span className={rest}> · buildings, trees and ground traced from Esri World Imagery · weather <a href="https://open-meteo.com/" className={away}>open-meteo</a></span>
+      <span className={rest}> · made by <a href={githubUrl} target="_blank" rel="noopener" className={away}>sanjai balajee</a> · buildings, trees and ground traced from Esri World Imagery · weather <a href="https://open-meteo.com/" className={away}>open-meteo</a></span>
     </p>
   )
 }

@@ -4,7 +4,7 @@ export function Footer() {
   return (
     <footer className="p-6 pt-3 pb-6 flex text-xs text-center mt-3 opacity-70">
       <div className="grow text-left">
-        Sanjai
+        sanjai balajee
       </div>
       <div className="flex items-center gap-4">
         <a href="/feed.xml" className="py-1 text-neutral-900 underline underline-offset-4 dark:text-neutral-100">rss</a>
