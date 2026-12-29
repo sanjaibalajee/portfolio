@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, CalendarDays, Camera, ChevronRight, CircleHelp, CloudSun, Coffee, ExternalLink, Hammer, Link2, Map as MapIcon, Plane, SlidersHorizontal, StickyNote, SwitchCamera, Trophy, Volume2, VolumeX, X, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Camera, ChevronRight, CircleHelp, CloudSun, Coffee, ExternalLink, Hammer, Lightbulb, Link2, Map as MapIcon, Plane, SlidersHorizontal, StickyNote, SwitchCamera, Trophy, Volume2, VolumeX, X, type LucideIcon } from 'lucide-react'
 import { BOARDS, nameOf, type Board, type Score } from '@/lib/ssn-live/protocol'
 import type { World } from '@/lib/ssn-world'
 import { meaningOf, type KeyId } from '@/lib/ssn-world/controls-keys'
@@ -221,6 +221,7 @@ export function Panel(props: PanelProps) {
   const actions: { id: Exclude<keyof typeof ACTIONS, 'build'>; icon: LucideIcon; on?: boolean; run: (dialog: HTMLDialogElement | null) => void }[] = [
     { id: 'today', icon: CalendarDays, run: props.onToday },
     { id: 'confess', icon: StickyNote, run: () => window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: 'confess' })) },
+    { id: 'request', icon: Lightbulb, run: () => window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: 'requests' })) },
     { id: 'sound', icon: sound ? Volume2 : VolumeX, on: sound, run: props.onSound },
     { id: 'selfie', icon: SwitchCamera, run: open => {
       props.onSelfie()
