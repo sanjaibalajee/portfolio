@@ -112,6 +112,9 @@ const FINER = 8000
 /** The parts that carry on while you are inside a room; the campus outside stands still and is not drawn. */
 const INDOORS = new Set(['live', 'weather', 'people', 'audio', 'music', 'interior', 'library', 'dressing', 'company', 'common', 'games', 'festival'])
 
+/** Milliseconds between pictures while resting. Over a second, or the page takes it for a slow device (`judgePace` in app/ssn/safety.ts). */
+const REST = 1100
+
 /**
  * Builds the same world a few milliseconds at a time, so the page stays alive, then gets every shader and mesh ready.
  * If it is called off, or anything goes wrong (`onProgress` throwing included), nothing it made is left behind.
@@ -744,6 +747,8 @@ function* construct(canvas: HTMLCanvasElement, campus: Campus, { tier, still, li
   let woke = performance.now()
   /** The shortest time between two pictures, in milliseconds, when the visitor would rather save the battery. */
   let gap = 0
+  /** Something lies over the picture: hardly any of it is drawn. */
+  let resting = false
   const view = new THREE.Frustum()
   const lens = new THREE.Matrix4()
   /** Corners a batched mesh drew on its last frame. Three keeps these to itself, so they are read by name. */
@@ -947,14 +952,14 @@ function* construct(canvas: HTMLCanvasElement, campus: Campus, { tier, still, li
   const loop = (now: number) => {
     if (gone) return
     frame = requestAnimationFrame(loop)
-    if (now - last < gap) return
+    if (now - last < (resting ? REST : gap)) return
     const elapsed = Math.max(0, number((now - last) / 1000, 1 / 60))
     last = now
     if (document.hidden || lost) return
     // Frames held back on purpose are not a sign of a slow device.
-    if (pacer.tick(gap ? elapsed - 1 / 60 : elapsed)) resize()
+    if (!resting && pacer.tick(gap ? elapsed - 1 / 60 : elapsed)) resize()
     // Six seconds of struggling at the lowest sharpness is enough to know.
-    strain = pacer.strained ? strain + Math.min(elapsed, 0.25) : 0
+    strain = pacer.strained && !resting ? strain + Math.min(elapsed, 0.25) : 0
     if (strain > 6) {
       strain = 0
       ease()
@@ -989,6 +994,11 @@ function* construct(canvas: HTMLCanvasElement, campus: Campus, { tier, still, li
     limit(fps: 30 | 60) {
       // A little under a thirtieth, so that every second picture of an ordinary screen makes it.
       gap = fps === 30 ? 29 : 0
+    },
+    /** While the page has something over the whole picture: leaves the phone free to answer the finger on it. */
+    rest(on: boolean) {
+      resting = on
+      last = performance.now()
     },
     /** What the whole scene costs right now, for measuring against the budget: drawing, and script time for each part in milliseconds a frame. `afresh` starts the worst times again. */
     cost(afresh = false) {

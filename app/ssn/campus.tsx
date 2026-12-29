@@ -275,15 +275,16 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
 
   useEffect(() => {
     const html = document.documentElement
-    const { overflow, overscrollBehavior, backgroundColor } = html.style
+    const { overflow, overscrollBehavior } = html.style
+    const { backgroundColor } = document.body.style
     html.style.overflow = 'hidden'
     html.style.overscrollBehavior = 'none'
-    // An iPhone shows a little of it behind its own bars.
-    html.style.backgroundColor = '#16202a'
+    // An iPhone shows a little of the page while its bars slide, and white would flash.
+    document.body.style.backgroundColor = '#16202a'
     return () => {
       html.style.overflow = overflow
       html.style.overscrollBehavior = overscrollBehavior
-      html.style.backgroundColor = backgroundColor
+      document.body.style.backgroundColor = backgroundColor
     }
   }, [])
 
@@ -698,7 +699,7 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
   useLayoutEffect(() => hideCovered(), [panel, menu, walking])
 
   return (
-    <div ref={root} style={EDGES} data-light={light || undefined} className="fixed inset-0 z-40 select-none overflow-clip bg-gradient-to-b from-[#1b2b3a] via-[#2b3a44] to-[#16202a] text-white [-webkit-touch-callout:none] [color-scheme:dark]">
+    <div ref={root} data-campus style={EDGES} data-light={light || undefined} className="fixed inset-0 z-40 select-none overflow-clip bg-gradient-to-b from-[#1b2b3a] via-[#2b3a44] to-[#16202a] text-white [-webkit-touch-callout:none] [color-scheme:dark]">
       <div className={`absolute inset-0 grid place-items-center overflow-hidden transition-opacity duration-1000 motion-reduce:transition-none ${showing ? 'opacity-0' : ''}`}>
         <div className="h-[62%] w-[150%] max-w-[1700px] -translate-y-[16%] text-[#d6e4ea] [transform-style:flat] sm:w-[94%] sm:[transform:translateY(-14%)_perspective(1400px)_rotateX(48deg)] opacity-60">{plan}</div>
       </div>
@@ -854,8 +855,8 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
 
       <Credits walking={walking} onMore={() => open('help')} />
       {/* Last, so that it stays above any panel when those are put back on top. */}
-      {walking && <SwipeUp />}
-      {walking && <TurnIt />}
+      {walking && <SwipeUp world={world} />}
+      {walking && <TurnIt world={world} />}
     </div>
   )
 }

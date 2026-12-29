@@ -10,6 +10,7 @@ const NOTHING: Swipe = { open: false, bars: false }
 
 /** The bars slide, and a phone being turned goes through every size on the way. */
 const SETTLE = 220
+const LOOKS = 6
 const TYPING = 'input, textarea, select, [contenteditable]'
 
 let now = NOTHING
@@ -19,6 +20,8 @@ let left = false
 let sideways = false
 /** A finger is down. The bars follow it, and only stay where they are once it lifts. */
 let touching = false
+/** How often it has been looked at since the phone was turned. */
+let looks = 0
 let timer: ReturnType<typeof setTimeout> | undefined
 /** The height and the place it was scrolled to when the asking began. */
 let from = { height: 0, scrolled: 0 }
@@ -57,20 +60,27 @@ function look() {
   // The keyboard takes height too, and gives it back.
   if (document.activeElement?.matches(TYPING)) return
   if (touching) return later()
-  const height = window.innerHeight
+  const [height, whole] = [window.innerHeight, Math.min(screen.width, screen.height)]
+  // Told that it was turned, but not yet of the new size.
+  if (height > whole + 10) return later()
   if (!sideways) {
     sideways = true
+    looks = 0
     want = !left
     begin()
   }
-  if (want && Math.abs(window.scrollY - from.scrolled) > 10 && height >= from.height + 20) best = height
-  const bars = height < Math.min(screen.width, screen.height, best) - 10
+  from.height = Math.min(from.height, height)
+  const swiped = want && Math.abs(window.scrollY - from.scrolled) > 10 && height >= from.height + 20
+  if (swiped) best = height
+  const bars = height < Math.min(whole, best) - 10
   // Bars that come back in the middle of a game get a button, not a screen in the way.
-  if (!bars) want = false
+  // Straight after a turn they may only be on their way, so that is looked at a few times.
+  if (!bars && !swiped && ++looks < LOOKS) later()
+  else if (!bars) want = false
   // An open panel would lie over the asking, and keep the swipe from the page. It is asked after that.
-  const busy = want && !!document.querySelector('dialog[open]')
+  const busy = want && bars && !!document.querySelector('dialog[open]')
   if (busy) later()
-  tell({ open: want && !busy, bars: bars && !want })
+  tell({ open: want && bars && !busy, bars: bars && !want })
 }
 
 export function askSwipe() {
@@ -91,6 +101,7 @@ export function watchSwipe() {
   tall.setAttribute('aria-hidden', 'true')
   tall.style.height = '500lvh'
   document.body.append(tall)
+  document.documentElement.toggleAttribute('data-tucks', true)
   ;[want, left, sideways, best] = [true, false, false, Infinity]
   touching = false
   const onTouch = ({ touches }: TouchEvent) => {
@@ -109,6 +120,7 @@ export function watchSwipe() {
     window.removeEventListener('scroll', later)
     document.removeEventListener('focusout', later)
     tall.remove()
+    document.documentElement.toggleAttribute('data-tucks', false)
     tell(NOTHING)
   }
 }

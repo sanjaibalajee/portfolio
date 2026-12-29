@@ -138,6 +138,28 @@ test('an open panel comes first, and the asking after it', t => {
   stop()
 })
 
+test('a phone says it was turned before it has the new size, and is not taken at its word', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const stop = watchSwipe()
+  settle(t, 699, 0)
+  assert.deepEqual(swipeNow(), { open: false, bars: false })
+  settle(t, 390)
+  assert.ok(!swipeNow().open)
+  settle(t, 326)
+  assert.ok(swipeNow().open, 'the bars were only on their way')
+  stop()
+})
+
+test('turned with the bars already away, they get the button if those come back later', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const stop = watchSwipe()
+  settle(t, 390, 0)
+  for (let i = 0; i < 10; i++) t.mock.timers.tick(300)
+  settle(t, 326)
+  assert.deepEqual(swipeNow(), { open: false, bars: true })
+  stop()
+})
+
 test('a keyboard is not a bar', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const stop = watchSwipe()

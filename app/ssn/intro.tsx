@@ -141,7 +141,7 @@ export function Intro({ state, fell, step, friends, eager, you, onChange, onWalk
       {/* What still does not fit scrolls, rather than going under the way back. The margins leave room for the focus rings. */}
       <div className="pointer-events-auto -mx-1 -mb-1 min-h-0 max-w-xl overflow-y-auto overscroll-contain px-1 pb-1 [scrollbar-width:none] [text-shadow:0_1px_3px_rgb(0_0_0/.75)]">
         <h1 className={`text-[min(2rem,34px)] font-semibold leading-tight tracking-tight sm:text-5xl [@media(max-height:480px)]:text-3xl ${tight ? '[@media(max-height:480px)]:hidden' : ''}`}>ssn, 2021 to 2025</h1>
-        <p className={`mt-3 max-w-md text-sm leading-relaxed text-white/90 [@media(max-height:480px)]:mt-1 [@media(max-height:480px)]:max-w-xl [@media(max-height:480px)]:leading-snug ${tight ? 'hidden' : ''}`}>
+        <p className={`mt-3 max-w-md text-sm leading-relaxed text-white/90 [@media(max-height:300px)]:hidden [@media(max-height:480px)]:mt-1 [@media(max-height:480px)]:max-w-xl [@media(max-height:480px)]:leading-snug ${tight ? 'hidden' : ''}`}>
           i&apos;m <a href={githubUrl} target="_blank" rel="noopener" className={`rounded-sm font-semibold text-[#ffcf4a] underline underline-offset-2 in-data-[hands=touch]:py-3 ${focus}`}>sanjai balajee</a>, and this is my college in chennai, rebuilt to walk around in. cycle it, get rained on, find the coffee, and keep your attendance above 75%.
           {friends && <span className="mt-2 block text-[#ffcf4a]">someone sent you this link. they are already inside, probably late.</span>}
         </p>
@@ -157,15 +157,15 @@ export function Intro({ state, fell, step, friends, eager, you, onChange, onWalk
             </div>
           )}
           {state === 'loading' && (
-            <div className="max-w-72 pt-1">
-              <div role="progressbar" aria-label="loading the campus" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(step.done * 100)} className="h-1 overflow-hidden rounded-full bg-white/20">
+            <div className="max-w-72 pt-1 [@media(max-height:480px)]:flex [@media(max-height:480px)]:max-w-96 [@media(max-height:480px)]:items-center [@media(max-height:480px)]:gap-3 [@media(max-height:480px)]:pt-0">
+              <div role="progressbar" aria-label="loading the campus" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(step.done * 100)} className="h-1 overflow-hidden rounded-full bg-white/20 [@media(max-height:480px)]:w-40 [@media(max-height:480px)]:shrink-0">
                 <div className="h-full origin-left bg-[#ffcf4a] transition-transform duration-300 ease-out motion-reduce:transition-none" style={{ transform: `scaleX(${step.done})` }} />
               </div>
-              <p className="mt-3 text-xs text-white/80">{step.text}</p>
+              <p className="mt-3 text-xs text-white/80 [@media(max-height:480px)]:mt-0">{step.text}</p>
             </div>
           )}
           {(state === 'loading' || state === 'ready') && (
-            <div className={`pointer-events-auto ${state === 'loading' ? 'mt-4' : ''}`}>
+            <div className={`pointer-events-auto ${state === 'loading' ? 'mt-4 [@media(max-height:480px)]:mt-1' : ''}`}>
               {eager && state === 'loading' ? <p role="status" className="min-h-12 text-sm">right, in you go the moment it&apos;s built.</p> : (
                 <Ways onWalk={onWalk} onLate={onLate} box={box} tight={tight} />
               )}

@@ -5,6 +5,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { ChevronsUp, Maximize, RotateCw, Smartphone } from 'lucide-react'
 import { aloneOnPage } from './alone'
 import { fullWay, goFull, isFull, isUpright, onFull, onTurn } from './full'
+import type { World } from '@/lib/ssn-world'
 import { useHands } from './keys'
 import { askSwipe, leaveBars, nothingToSwipe, onSwipe, swipeNow, watchSwipe } from './swipe'
 import { button, focus, glass, letGo, ROOMY } from './ui'
@@ -28,13 +29,21 @@ export function FullButton({ onPress }: { onPress: () => void }) {
   )
 }
 
+/** Nobody sees the campus behind these, and a phone that is busy drawing it can miss a swipe. */
+const useRest = (world: World, on: boolean) => useEffect(() => {
+  if (!on) return
+  world.rest(true)
+  return () => world.rest(false)
+}, [world, on])
+
 /** On a phone the campus is only played sideways. This lies over everything, open panels too, until the phone is turned, and they are as they were after. */
-export function TurnIt() {
+export function TurnIt({ world }: { world: World }) {
   const upright = useSyncExternalStore(onTurn, isUpright, () => false)
-  return upright ? <Turn /> : null
+  return upright ? <Turn world={world} /> : null
 }
 
-function Turn() {
+function Turn({ world }: { world: World }) {
+  useRest(world, true)
   const way = useFullWay()
   const dialog = useRef<HTMLDialogElement>(null)
   const show = () => {
@@ -68,10 +77,11 @@ function Turn() {
   )
 }
 
-/** On an iPhone, once it is sideways: the swipe that puts the browser's bars away. The whole of it can be swiped, and scrolls the page behind. */
-export function SwipeUp() {
+/** On an iPhone, once it is sideways (`data-tucks`): taps within 16 px of the top bring the bars back, so nothing is kept there. And the swipe that puts the browser's bars away. The whole of it can be swiped, and scrolls the page behind. */
+export function SwipeUp({ world }: { world: World }) {
   useEffect(() => watchSwipe(), [])
   const { open } = useSwipe()
+  useRest(world, open)
   const box = useRef<HTMLDivElement>(null)
   // Not a dialog, as the swipe has to reach the page, so what a dialog does is done by hand: the rest is out of reach, and the focus is here.
   useEffect(() => {
@@ -82,7 +92,7 @@ export function SwipeUp() {
   }, [open])
   return (
     <>
-      <style>{'html[data-swiping]{overflow:visible!important}@keyframes ssn-swipe{0%{translate:0 14px;opacity:0}40%{opacity:1}100%{translate:0 -18px;opacity:0}}'}</style>
+      <style>{'html[data-swiping]{overflow:visible!important}@media(max-height:480px){html[data-tucks] [data-campus]{--top:24px!important}}@keyframes ssn-swipe{0%{translate:0 14px;opacity:0}40%{opacity:1}100%{translate:0 -18px;opacity:0}}'}</style>
       {open && (
         <div ref={box} role="dialog" aria-modal="true" tabIndex={-1} aria-labelledby="ssn-swipe" onKeyDown={event => event.stopPropagation()} className={`${ROOMY} outline-none absolute inset-0 z-30 grid touch-pan-y place-items-center bg-[#16202a]/95 pb-[var(--bottom)] pl-[var(--left)] pr-[var(--right)] pt-[var(--top)] text-center text-sm`}>
           <div className="grid max-w-96 justify-items-center gap-2 leading-relaxed">
