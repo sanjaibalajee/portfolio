@@ -17,7 +17,7 @@ const round = (extra: Partial<Round> = {}): Round =>
 function play(campus: Campus, players: Page[], during?: (seconds: number) => void) {
   let began = 0;
   let ended = 0;
-  const done = campus.run(190, () => {
+  const done = campus.run(260, () => {
     const now = players.find(page => campus.people.get(page.name) === page)?.session.round;
     if (now?.phase === "play") {
       began ||= campus.now;
@@ -172,7 +172,7 @@ for (const game of GAMES) {
       const turnUp = () => {
         latecomer = campus.add(36);
         const [round] = latecomer.session.open;
-        const open = when === "ready" || (when === "early" && game !== "race");
+        const open = when === "ready" || (when === "early" && game !== "race" && game !== "prix");
         assert.equal(!!round, open, `${game} ${when}`);
         if (round) joined = latecomer.session.join(round);
       };

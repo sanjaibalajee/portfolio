@@ -1,7 +1,7 @@
 'use client'
 
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Bike, ClipboardCheck, IceCreamCone, Lock, Music, Trash2, type LucideIcon } from 'lucide-react'
+import { Bike, ClipboardCheck, IceCreamCone, Lock, Motorbike, Music, Trash2, type LucideIcon } from 'lucide-react'
 import { wantsCalendar } from '@/lib/ssn-world/festival-tell'
 import type { Invite } from '@/lib/ssn-world/games'
 import type { GameId } from '@/lib/ssn-world/games-round'
@@ -14,7 +14,7 @@ import { button } from './ui'
 const Calendar = lazy(() => import('./games-calendar'))
 
 const LIST: { game: GameId; icon: LucideIcon }[] = [
-  { game: 'lock', icon: Lock }, { game: 'hide', icon: Trash2 }, { game: 'panic', icon: ClipboardCheck }, { game: 'race', icon: Bike }, { game: 'dance', icon: Music }, { game: 'monkey', icon: IceCreamCone },
+  { game: 'prix', icon: Motorbike }, { game: 'lock', icon: Lock }, { game: 'hide', icon: Trash2 }, { game: 'panic', icon: ClipboardCheck }, { game: 'race', icon: Bike }, { game: 'dance', icon: Music }, { game: 'monkey', icon: IceCreamCone },
 ]
 const LOOK_EVERY = 500
 
@@ -75,7 +75,7 @@ function Play({ world, close }: SheetProps) {
           ))}
         </section>
       )}
-      <p className="text-white/75">{alone ? 'a minute or so each. nobody about? the class rep and friends will play. they lose about half the time.' : 'a minute or so each. people nearby get asked along.'}</p>
+      <p className="text-white/75">{alone ? 'a minute or two each. nobody about? the class rep and friends will play. they lose about half the time.' : 'a minute or two each. people nearby get asked along.'}</p>
       <ul className="mt-2">
         {LIST.map(({ game, icon: Icon }) => {
           const { title, blurb, where } = RULES[game]
@@ -97,7 +97,7 @@ const TABS = { play: 'games', calendar: 'what\'s on' } as const
 type Tab = keyof typeof TABS
 const NAMES = Object.keys(TABS) as Tab[]
 
-/** Six games to start or join, and the college calendar beside them. */
+/** Seven games to start or join, and the college calendar beside them. */
 export default function Games(props: SheetProps) {
   const [tab, setTab] = useState<Tab>(() => (wantsCalendar() ? 'calendar' : 'play'))
   const onKeyDown = (event: React.KeyboardEvent) => {

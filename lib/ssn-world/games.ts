@@ -11,6 +11,7 @@ import { Feet } from './games-feet'
 import { createGhost } from './games-ghost'
 import { createLink } from './games-link'
 import { createLook, NEEDS } from './games-look'
+import { beside, PACE, PRIX, ROUND_FLAGS, tucked } from './games-prix'
 import { FLAG, has, isBot, LASTS, type GameId, type Round } from './games-round'
 import {
   ACCUSE, beatAt, CARRY, cardOf, carrierOf, decoys, HIDING, legLeft, legLimit, playing, POINT, PROPS, routineOf, RULES, secondsIn, SIT, START, tempoOf, timetable, type Beat, type Body, type Land,
@@ -31,7 +32,7 @@ import { shopAt } from './shop-spots'
 import type { Prompt, Remote, Stage, System, Tag, View } from './stage'
 import type { Point } from './types'
 import { createVehicle } from './vehicles'
-import { Walker } from './walker'
+import { Walker, type Mount } from './walker'
 
 const GHOST = 59_000
 /** Slow enough to count as standing still. Nothing, exactly, would be a division somewhere. */
@@ -43,7 +44,11 @@ const IDLE = 0.2
 const SEEN = 110
 /** Closer to it than this, the arrow points straight at the door. */
 const NEARLY = 14
-const PLACES_TO_START: readonly GameId[] = ['lock', 'panic', 'hide', 'race', 'dance', 'monkey']
+const PLACES_TO_START: readonly GameId[] = ['lock', 'panic', 'hide', 'race', 'dance', 'monkey', 'prix']
+/** What each of the races is ridden on. The other games are played on foot. */
+const RIDDEN: Partial<Record<GameId, Mount>> = { race: 'cycle', prix: 'scooter' }
+/** How long being out of the wind lasts once you pull out to pass, in seconds. */
+const SLING = 1.1
 const [PLAY_TOGETHER, RACE_ME] = [NUDGES.indexOf('play together'), NUDGES.indexOf('race me')]
 const ASKED_FOR = 20
 /** How long one no lasts. */
@@ -63,8 +68,10 @@ export type GamesOptions = {
   busy?: () => boolean
   /** True while a semester is on. It keeps nobody from being invited, but they are asked before it is dropped. */
   studying?: () => boolean
-  /** Where the player's cycle comes from in the race. Without it they still ride, on faith. */
+  /** Where the player's cycle or scooter comes from in a race. Without it they still ride, on faith. */
   rides?: () => { rides: Ride[]; readonly mine: Ride | null; adopt: (ride: Ride) => void } | undefined
+  /** Keeps the buses and the staff cars off the college roads while there is a race on them. */
+  closeRoad?: (closed: boolean) => void
   /** Whether the visitor has the sound on. */
   sounding?: () => boolean
   /** For the dance off: a few people to dance along at the edges, and the beat to keep them on, 0 to 1. */
@@ -156,13 +163,13 @@ export type Games = System & {
   onOver: (listener: (round: Round, me: number) => void) => () => void
 }
 
-/** Six games for one to eight people. The rules are in games-rules.ts, who keeps score in games-session.ts; this is the campus side of it. */
+/** Seven games for one to eight people. The rules are in games-rules.ts, who keeps score in games-session.ts; this is the campus side of it. */
 export function createGames(stage: Stage, live: () => Social | null, options: GamesOptions = {}): Games {
   const { player, bus, remotes } = stage
   const walker = player instanceof Walker ? player : null
   const land = landOf(stage)
   const scene = createScene(stage)
-  const ghost = createGhost()
+  const ghosts: Partial<Record<GameId, ReturnType<typeof createGhost>>> = { race: createGhost(), prix: createGhost('games-ghost-prix') }
   const feet = new Feet()
   const beat = createBeat()
   const connection = createLink(live, () => stage.now())
@@ -175,7 +182,9 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
   let kept: View | null = null
   let slowed = false
   let bike: Ride | null = null
-  let riding = false
+  let riding: Mount | null = null
+  /** Until when the last person in front is still worth something. */
+  let tow = 0
   /** The round I have been put in my place for. */
   let placed = -1
   let astray = 0
@@ -190,8 +199,8 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
   const declined = new Map<string, number>()
   const refused = (name: string) => (declined.get(name) ?? 0) > stage.time
   /** What was last said about me, so a change is said once. */
-  const last = { flags: 0, carrier: -1, bites: 0, found: 0, class: '' }
-  /** Sends the people at the edge of the dance home. */
+  const last = { flags: 0, carrier: -1, bites: 0, found: 0, class: '', lap: 0, count: 0 }
+  /** Sends the people watching home. */
   let fans: (() => void)[] = []
 
   const nameOf = (name: number) => session.nameless(name) ?? (name === session.me ? 'you' : connection.called(name) ?? visitorName(name))
@@ -209,13 +218,21 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
     }
   }
 
+  /** People just past the line, on the verge either side, where the whole grid can see them. */
+  const goCheering = () => {
+    for (const side of [-1, 1]) {
+      const send = options.gather?.(beside(7, side * 7), 2.4, stage.tier === 'low' ? 3 : 6, 'dance', beside(4, 0))
+      if (typeof send === 'function') fans.push(send)
+    }
+  }
+
   const over = (round: Round) => {
     const { row } = session
     release()
     shut = stage.time + CARD
     ended.copy(player.position)
     if (!row) return
-    if (round.game === 'race' && has(row, FLAG.done) && ghost.keep(row.b / 100)) say('your quickest yet. it will be waiting for you next time', 'good')
+    if (has(row, FLAG.done) && ghosts[round.game]?.keep(row.b / 100)) say('your quickest yet. it will be waiting for you next time', 'good')
     const first = cardOf(round).rows[0]?.name === row.name
     bus.emit('crowd', { mood: first || has(row, FLAG.won) ? 'cheer' : 'groan' })
     purseOf(stage).earn(first ? 4 : 2)
@@ -231,15 +248,21 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
     const { row } = session
     const { at, look } = startOf(round, Math.max(0, row ? round.rows.indexOf(row) : 0), land)
     if (player.riding) walker?.alight()
-    stage.place(round.game === 'race' ? at : clearNear(stage, ...at), look)
+    const steed = RIDDEN[round.game]
+    stage.place(steed ? at : clearNear(stage, ...at), look)
     feet.follow(round)
-    ghost.clear()
-    Object.assign(last, { flags: row?.flags ?? 0, carrier: round.a, bites: round.b, found: 0, class: '' })
+    ghosts[round.game]?.clear()
+    tow = 0
+    Object.assign(last, { flags: row?.flags ?? 0, carrier: round.a, bites: round.b, found: 0, class: '', lap: 0, count: 0 })
     if (round.game === 'dance') {
       watch('third')
       goDancing()
     }
-    if (round.game === 'race') mount(at, look)
+    if (round.game === 'prix') {
+      options.closeRoad?.(true)
+      goCheering()
+    }
+    if (steed) mount(steed, at, look)
     if (session.bots.size && round.game === 'monkey') way(land.feast, ...at)
     if (session.bots.size && round.game === 'panic') way(land.rooms[timetable(round.seed, land)[0]].at, ...at)
     // The line at the top has the rest of it.
@@ -268,8 +291,9 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
   }
   /** Gives back everything a game borrowed. */
   function release() {
-    if (riding && player.riding === 'cycle') walker?.alight()
-    riding = false
+    if (riding && player.riding === riding) walker?.alight()
+    riding = null
+    if (walker) walker.racing = 0
     if (slowed) player.pace = 1
     slowed = false
     unwatch()
@@ -280,38 +304,52 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
     astray = 0
   }
 
-  // The race
+  // The races
 
-  /** On the line, on a cycle of our own. Last time's is left where it was until now. */
-  const mount = ([x, z]: Point, [lx, lz]: Point) => {
+  /** On the line, on a cycle or a scooter of our own. Last time's is left where it was until now. */
+  const mount = (kind: Mount, [x, z]: Point, [lx, lz]: Point) => {
     if (!walker) return
     const yaw = Math.atan2(-(lx - x), -(lz - z))
-    if (player.riding !== 'cycle') bus.emit('ride', { kind: 'cycle' })
-    walker.board('cycle', x, z, yaw)
-    riding = true
+    if (player.riding !== kind) bus.emit('ride', { kind })
+    walker.board(kind, x, z, yaw)
+    riding = kind
     const garage = options.rides?.()
-    if (!garage || !Array.isArray(garage.rides) || (bike && garage.mine === bike)) return
+    if (!garage || !Array.isArray(garage.rides) || (bike?.kind === kind && garage.mine === bike)) return
     if (garage.mine) garage.mine.taken = false
     if (bike) garage.rides.splice(garage.rides.indexOf(bike), 1)
-    bike = { ...createVehicle('cycle', '#b5402f', '#33475b'), kind: 'cycle', racked: false, taken: true, goal: null, crew: false, x, z, yaw, y: height(x, z) }
+    bike = { ...createVehicle(kind, '#b5402f', '#33475b'), kind, racked: false, taken: true, goal: null, crew: false, x, z, yaw, y: height(x, z) }
     garage.rides.push(bike)
     garage.adopt(bike)
   }
   const remount: Prompt = {
-    text: 'back on the cycle', distance: MINE, run() {
+    text: '', distance: MINE, run() {
       const { yaw, position: { x, z } } = player
-      mount([x, z], [x - Math.sin(yaw), z - Math.cos(yaw)])
+      const kind = session.round && RIDDEN[session.round.game]
+      if (kind) mount(kind, [x, z], [x - Math.sin(yaw), z - Math.cos(yaw)])
     },
   }
-  const race = (round: Round, waiting: boolean) => {
+  /** Close behind somebody there is less wind. It lasts just long enough to pull out and pass them. */
+  const draught = (round: Round) => {
+    for (const { name } of round.rows) {
+      const other = name === session.me ? null : placeOf(name)
+      if (other && tucked({ x: player.position.x, z: player.position.z, yaw: player.yaw, speed: player.speed }, other)) tow = stage.time + SLING
+    }
+    return stage.time < tow ? PACE.tow : PACE.alone
+  }
+  const race = (kind: Mount, round: Round, waiting: boolean) => {
     const { row } = session
-    if (!walker || !row) return
+    const ghost = ghosts[round.game]
+    if (!walker || !row || !ghost) return
     if (waiting) {
       // Held on the line: getting on again every frame costs nothing and lets nobody creep.
       const { at, look } = startOf(round, round.rows.indexOf(row), land)
-      return mount(at, look)
+      return mount(kind, at, look)
     }
-    if (riding && player.riding !== 'cycle' && !has(row, FLAG.done)) stage.offer(remount)
+    if (round.game === 'prix') walker.racing = has(row, FLAG.done) ? 0 : draught(round)
+    if (riding && player.riding !== kind && !has(row, FLAG.done)) {
+      remount.text = `back on the ${kind}`
+      stage.offer(remount)
+    }
     const seconds = secondsIn(round, link.now())
     if (!has(row, FLAG.done)) ghost.record(seconds, [player.position.x, player.position.z])
     const past = ghost.at(seconds)
@@ -320,6 +358,7 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
     ghostly.position.set(past.x, height(past.x, past.z), past.z)
     ghostly.yaw = past.yaw
     ghostly.speed = past.speed
+    ghostly.riding = kind
     remotes.set(GHOST, ghostly)
   }
 
@@ -363,7 +402,7 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
       remote.speed = bot.speed
       remote.emote = bot.emote
       remote.emoteAt = bot.emote < 0 ? 0 : stage.time - (link.now() - bot.emoteAt) / 1000
-      remote.riding = session.round?.game === 'race' ? 'cycle' : null
+      remote.riding = (session.round && RIDDEN[session.round.game]) ?? null
     }
     for (const id of remotes.keys()) if (isBot(id) && !session.bots.has(id)) remotes.delete(id)
   }
@@ -465,8 +504,8 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
         } else unwatch()
         break
       }
-      case 'race':
-        race(round, waiting)
+      case 'race': case 'prix':
+        race(RIDDEN[round.game]!, round, waiting)
         break
       case 'panic':
         hold(waiting || round.b ? STILL : 0.92)
@@ -486,6 +525,12 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
   /** Says once what has just happened to me. */
   const notice = (round: Round) => {
     const { row } = session
+    if (row && round.phase === 'ready' && round.game === 'prix') {
+      // Three, two, one. The bell is go.
+      const left = Math.ceil(LASTS.ready / 1000 - secondsIn(round, link.now()))
+      if (left !== last.count && left > 0 && left < 4) bus.emit('sound', { kind: 'clink', at: player.position })
+      last.count = left
+    }
     if (!row || round.phase !== 'play') return
     const now = (flag: number) => has(row, flag) && !(last.flags & flag)
     const no = (flag: number) => !has(row, flag) && (last.flags & flag) !== 0
@@ -514,6 +559,16 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
       last.carrier = round.a
       last.bites = round.b
     }
+    if (round.game === 'prix') {
+      const lap = Math.floor(row.a / ROUND_FLAGS.length)
+      if (now(FLAG.done)) bus.emit('crowd', { mood: 'cheer' })
+      else if (lap > last.lap && row.a < PRIX.length) {
+        bus.emit('bell')
+        bus.emit('crowd', { mood: 'cheer' })
+        say('last lap', 'good')
+      }
+      last.lap = lap
+    }
     if (round.game === 'hide' && has(row, FLAG.it)) {
       if (row.a > last.found) say('found one. they came quietly', 'good')
       last.found = row.a
@@ -527,6 +582,7 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
     const spots: Record<GameId, Point> = {
       lock: [TOWER[0] + 36, TOWER[1] + 16], panic: [TOWER[0] + 31, TOWER[1] + 27], hide: [GARDEN[0] + 5, GARDEN[1] + 28],
       race: [START[0] - 4, START[1] + 8], dance: [FLOOR.at[0] - 7, FLOOR.at[1] - 1], monkey: [land.shop[0] + 1, land.shop[1] - 5],
+      prix: beside(-9, 8),
     }
     const [x, z] = clearNear(stage, ...spots[game])
     const prompt: Prompt = { text: '', distance: 0, run: () => void begin(game) }
@@ -588,7 +644,7 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
   let sure = 0
   const out = () => {
     const { round } = session
-    const racing = round?.game === 'race' && (round.phase === 'ready' || round.phase === 'play')
+    const racing = !!round && !!RIDDEN[round.game] && (round.phase === 'ready' || round.phase === 'play')
     if (!racing || stage.time < sure) {
       sure = 0
       return leave()
@@ -674,6 +730,8 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
   /** What only needs looking at now and then. */
   const lookAbout = () => {
     connection.refresh(!!session.round && session.round.phase !== 'end')
+    // Open again only once the card is gone: until then everybody is still sitting on the road.
+    options.closeRoad?.((session.round?.phase !== 'gather' && session.round?.game === 'prix') || session.over?.game === 'prix')
     const { open } = session
     for (const circle of circles) circle.waiting = open.some(round => round.game === circle.game)
     if (asked && stage.time > asked.until) asked = null
@@ -718,7 +776,7 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
       const now = link.now()
       const inside = secondsIn(round, now)
       const { title, seconds } = RULES[round.game]
-      const { line, target } = sayWhat({ round, row, land, together: link.together, nameOf, placeOf, feet })
+      const { line, target } = sayWhat({ round, row, land, together: link.together, nameOf, placeOf, feet, tow: stage.time < tow })
       const play = round.phase === 'play'
       const has15 = round.game === 'hide' && play && !round.a
       const of = round.phase === 'gather' ? (link.together && link.others() ? LASTS.gather / 1000 : 1.2) : !play ? LASTS.ready / 1000 : has15 ? HIDING : round.game === 'dance' ? (106 / tempoOf(round)) * 60 : seconds
@@ -766,7 +824,7 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
         start.text = round.rows.length > 1 ? 'start now' : 'start without them'
         stage.offer(start)
       }
-      if (round?.game !== 'race') remotes.delete(GHOST)
+      if (!round || !RIDDEN[round.game]) remotes.delete(GHOST)
       // Bins don't wear name badges.
       if (look.unseen.size) for (let i = stage.tags.length - 1; i >= 0; i--) if (stage.tags[i].kind === 'person' && look.unseen.has(stage.tags[i].text)) stage.tags.splice(i, 1)
       look.end()
@@ -775,6 +833,7 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
       if (typeof window !== 'undefined') window.removeEventListener('keydown', keydown, { capture: true })
       forget()
       release()
+      options.closeRoad?.(false)
       goHome()
       session.dispose()
       for (const id of remotes.keys()) if (isBot(id)) remotes.delete(id)

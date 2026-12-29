@@ -1,10 +1,11 @@
 import { recall, remember } from './memory'
 import type { Point } from './types'
 
-/** Your quickest ride from the gate, kept as a dot every half second so you can race it. */
+/** Your quickest ride of a course, kept as a dot every half second so you can race it. */
 export type Ghost = { time: number; path: number[] }
 const EVERY = 0.5
-const MOST = 240
+/** Enough for the longest race there is. */
+const MOST = 440
 
 const isGhost = (value: unknown): value is Ghost => {
   const { time, path } = (value ?? {}) as Partial<Ghost>
@@ -12,8 +13,8 @@ const isGhost = (value: unknown): value is Ghost => {
     && path.every(each => typeof each === 'number' && Math.abs(each) < 20000)
 }
 
-export function createGhost() {
-  let best: Ghost | null = recall<Ghost | null>('games-ghost', null, isGhost)
+export function createGhost(kept = 'games-ghost') {
+  let best: Ghost | null = recall<Ghost | null>(kept, null, isGhost)
   let taken: number[] = []
   const place = { x: 0, z: 0, yaw: 0, speed: 0 }
   return {
@@ -28,7 +29,7 @@ export function createGhost() {
       if (taken.length < 4 || time < 20 || !(Math.abs((taken.length / 2) * EVERY - time) < 3) || (best && best.time <= time)) return false
       best = { time, path: taken }
       taken = []
-      remember('games-ghost', best)
+      remember(kept, best)
       return true
     },
     /** Where your past self was at this moment, or null once they are home. */

@@ -8,7 +8,8 @@ import { NAME_FIRST, NAME_SECOND, NAMES } from '../ssn-live/protocol'
  * to the shelf, so nothing in here is believed until `readRound` or `readClaim` has been through it.
  */
 
-export const GAMES = ['lock', 'hide', 'race', 'panic', 'dance', 'monkey'] as const
+/** New ones go on the end: rounds are shared by number, and a page from yesterday ignores a number it doesn't know. */
+export const GAMES = ['lock', 'hide', 'race', 'panic', 'dance', 'monkey', 'prix'] as const
 export type GameId = (typeof GAMES)[number]
 export const PHASES = ['gather', 'ready', 'play', 'end'] as const
 export type Phase = (typeof PHASES)[number]
@@ -60,6 +61,9 @@ export function codeOf(name: string) {
 
 /** Longest each phase can last, in milliseconds. A record older than this is left over from people who went home. */
 export const LASTS: Record<Phase, number> = { gather: 10_000, ready: 4_000, play: 130_000, end: 30_000 }
+/** Two laps take longer than anything else does. */
+const LONG: Partial<Record<GameId, number>> = { prix: 210_000 }
+export const lastsFor = ({ game, phase }: Pick<Round, 'game' | 'phase'>) => (phase === 'play' ? LONG[game] : undefined) ?? LASTS[phase]
 
 const ROUND = 0xa7
 const CLAIM = 0xc3
@@ -105,7 +109,7 @@ export function readRound(bytes: Uint8Array, now: number): Round | null {
   if (!game || !phase) return null
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const at = unwrap(view.getUint32(6), now)
-  if (at > now + 3000 || now - at > LASTS[phase] + 5000) return null
+  if (at > now + 3000 || now - at > lastsFor({ game, phase }) + 5000) return null
   const rows: Row[] = []
   for (let i = 0; i < count; i++) {
     const o = HEAD + i * ROW

@@ -1,17 +1,18 @@
 import { FLAG, has, type Round, type Row } from './games-round'
+import { clockTime, covered, LAPS, PRIX, ROUND_FLAGS } from './games-prix'
 import { carrierOf, COURSE, playing, PROPS, RULES, timetable, type Land } from './games-rules'
 import type { Point } from './types'
 
 /** What the bar at the top says while a game is on. No three.js and no DOM. */
 export type Said = { line: string; target: Point | null }
-type Asking = { round: Round; row: Row; land: Land; together: boolean; nameOf: (name: number) => string; placeOf: (name: number) => { x: number; z: number } | null; feet: { score: number; streak: number } }
+type Asking = { round: Round; row: Row; land: Land; together: boolean; nameOf: (name: number) => string; placeOf: (name: number) => { x: number; z: number } | null; feet: { score: number; streak: number }; tow?: boolean }
 
 const TH = ['1st', '2nd', '3rd'] as const
 const th = (place: number) => TH[place - 1] ?? `${place}th`
 const only = (line: string, target: Point | null = null): Said => ({ line, target })
 const listed = (names: string[]) => (names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(' and '))
 
-export function sayWhat({ round, row, land, together, nameOf, placeOf, feet }: Asking): Said {
+export function sayWhat({ round, row, land, together, nameOf, placeOf, feet, tow = false }: Asking): Said {
   const people = playing(round)
   const count = (flag: number) => people.filter(each => has(each, flag)).length
   const { brief } = RULES[round.game]
@@ -35,6 +36,18 @@ export function sayWhat({ round, row, land, together, nameOf, placeOf, feet }: A
       if (has(row, FLAG.done)) return only(`home in ${(row.b / 100).toFixed(1)} s`)
       const ahead = people.filter(each => each !== row && (each.a > row.a || has(each, FLAG.done))).length
       return only(`flag ${row.a + 1} of ${COURSE.length}${people.length > 1 ? ` · ${th(1 + ahead)}` : ''}`, COURSE[row.a] ?? null)
+    }
+    case 'prix': {
+      if (has(row, FLAG.done)) return only(`home in ${clockTime(row.b)}${people.length > 1 ? ` · ${th(1 + people.filter(each => has(each, FLAG.done) && each.b < row.b).length)}` : ''}`)
+      // Flag by flag would be too slow to notice being overtaken.
+      const into = (each: Row) => {
+        const body = placeOf(each.name)
+        return has(each, FLAG.done) ? Infinity : body ? covered(each.a, body.x, body.z) : 0
+      }
+      const mine = into(row)
+      const place = 1 + people.filter(each => each !== row && into(each) > mine).length
+      // Much the same length either way, or the whole bar would jump each time.
+      return only(`lap ${1 + Math.floor(row.a / ROUND_FLAGS.length)}/${LAPS}${people.length > 1 ? `, ${th(place)}${tow ? ' · tucked in' : ` of ${people.length}`}` : ''}`, PRIX[row.a] ?? null)
     }
     case 'panic': {
       if (round.b) {

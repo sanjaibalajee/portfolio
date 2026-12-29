@@ -1,7 +1,8 @@
 import { botName, EDGE, newBot, pullIn, think, type Bot, type Say, type Way } from './games-bots'
 import {
-  BOT, FLAG, has, isBot, LASTS, mark, MOST, newRow, readClaim, readRound, writeClaim, writeRound, type Ask, type GameId, type Round, type Row,
+  BOT, FLAG, has, isBot, LASTS, lastsFor, mark, MOST, newRow, readClaim, readRound, writeClaim, writeRound, type Ask, type GameId, type Round, type Row,
 } from './games-round'
+import { beside, spotAt } from './games-prix'
 import { blankMemory, cardOf, COURSE, joinable, playing, RULES, sane, secondsIn, START, timetable, type Body, type Card, type Eyes, type Land, type Memory, type Ref } from './games-rules'
 import { GARDEN, TOWER } from './places'
 import type { Point } from './types'
@@ -71,6 +72,13 @@ export function startOf(round: Round, index: number, land: Land): { at: Point; l
       const [dx, dz] = [COURSE[0][0] - START[0], COURSE[0][1] - START[1]]
       const length = Math.hypot(dx, dz)
       return { at: [START[0] - (dz / length) * spread * 1.5, START[1] + (dx / length) * spread * 1.5], look: COURSE[0] }
+    }
+    case 'prix': {
+      // Four abreast behind the line. Somebody racing bots starts at the back, with something to overtake.
+      const slot = round.rows.some(each => isBot(each.name)) ? round.rows.length - 1 - index : index
+      const back = -3 - Math.floor(slot / 4) * 2.8
+      const { x, z } = spotAt(20)
+      return { at: beside(back, ((slot % 4) - 1.5) * 1.6), look: [x, z] }
     }
     case 'panic': {
       if (round.phase === 'play') {
@@ -493,10 +501,10 @@ export class Session {
       if (!this.seated(round)) {
         // Somebody else's. It clears itself away if they all vanish, or if nobody has mentioned it for a while.
         const quiet = now - table.heardAt
-        if (now - round.at > LASTS[round.phase] + 5000 || quiet > SILENT * 1.6 || (this.referee(round) < 0 && quiet > SILENT)) table.round = null
+        if (now - round.at > lastsFor(round) + 5000 || quiet > SILENT * 1.6 || (this.referee(round) < 0 && quiet > SILENT)) table.round = null
         continue
       }
-      if (now - round.at > LASTS[round.phase] + 9000) {
+      if (now - round.at > lastsFor(round) + 9000) {
         table.round = null
         this.bots.clear()
         this.noticePhase()

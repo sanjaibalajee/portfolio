@@ -54,6 +54,11 @@ const flag = () => merged([
   tinted(new THREE.CylinderGeometry(0.035, 0.045, 3.2, 6).translate(0, 1.6, 0), '#e9e6dc'), drum('#b5402f', 0.2, 0.26, 0.12, 0, 8),
   tinted(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0.03, 3.15, 0, 0.03, 2.35, 0, 1.15, 2.75, 0], 3)).setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3)), '#e0452f'),
 ])
+/** Over the start and finish line: two posts and a chequered banner between them. */
+const arch = () => merged([
+  ...[-1, 1].flatMap(side => [tinted(new THREE.CylinderGeometry(0.09, 0.11, 5.6, 8).translate(side * 5.4, 2.8, 0), '#e9e6dc'), tinted(new THREE.CylinderGeometry(0.3, 0.36, 0.16, 8).translate(side * 5.4, 0.08, 0), '#b5402f')]),
+  ...Array.from({ length: 36 }, (_, i) => block((i + Math.floor(i / 18)) % 2 ? '#f4f1e8' : '#1c1d1f', 0.6, 0.5, 0.08, (i % 18) * 0.6 - 5.1, 4.55 + Math.floor(i / 18) * 0.5, 0)),
+])
 const snack = () => merged([
   tinted(new THREE.ConeGeometry(0.1, 0.32, 8).rotateX(Math.PI).translate(0, 0, 0), '#c98a3f'),
   ball('#f6e3d3', 0.13, 0.11, 0.13, 0, 0.19, 0), ball('#e58fa8', 0.1, 0.09, 0.1, 0, 0.32, 0), ball('#c62f2f', 0.03, 0.03, 0.03, 0, 0.42, 0, 5),
@@ -122,7 +127,7 @@ function chalk(stage: Stage, room: number) {
 
 const SETS = {
   bin: { shape: DISGUISES.bin, room: 20 }, hedge: { shape: DISGUISES.hedge, room: 20 }, 'stone ball': { shape: DISGUISES.ball, room: 20 },
-  lock: { shape: padlock, room: 8 }, arrow: { shape: pointer, room: 4 }, flag: { shape: flag, room: 24 }, snack: { shape: snack, room: 1 }, monkey: { shape: macaque, room: 8 },
+  lock: { shape: padlock, room: 8 }, arrow: { shape: pointer, room: 4 }, flag: { shape: flag, room: 24 }, arch: { shape: arch, room: 1 }, snack: { shape: snack, room: 1 }, monkey: { shape: macaque, room: 8 },
 }
 export type Thing = keyof typeof SETS
 

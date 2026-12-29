@@ -1,9 +1,11 @@
 import * as THREE from 'three'
 import { EDGE } from './games-bots'
+import { PRIX, ROUND_FLAGS, spotAt } from './games-prix'
 import { FLAG, has, isBot, type Round, type Row } from './games-round'
 import { carrierOf, COURSE, decoys, FLAGS, START, timetable, Troop, type Land } from './games-rules'
 import { RINGS, type Ring, type Scene, type Thing } from './games-scene'
 import type { Stage, Tag } from './stage'
+import type { Point } from './types'
 
 type Spot = { x: number; z: number }
 type Looking = {
@@ -21,7 +23,7 @@ type Looking = {
 const GUISES: readonly Thing[] = ['bin', 'hedge', 'stone ball']
 /** What each game will want drawn, so it can be made while people are still gathering. */
 export const NEEDS: Record<Round['game'], readonly Thing[]> = {
-  lock: ['arrow', 'lock'], hide: [...GUISES, 'arrow'], race: ['flag', 'arrow'], panic: ['arrow'], dance: [], monkey: ['monkey', 'snack', 'arrow'],
+  lock: ['arrow', 'lock'], hide: [...GUISES, 'arrow'], race: ['flag', 'arrow'], panic: ['arrow'], dance: [], monkey: ['monkey', 'snack', 'arrow'], prix: ['flag', 'arch', 'arrow'],
 }
 const MARKER = 4.4
 
@@ -98,18 +100,27 @@ export function createLook({ stage, scene, land, now, me, placeOf, nameOf, troop
       }
     }
   }
-  const drawRace = (own: Row | null) => {
-    for (let i = 0; i < COURSE.length; i++) {
-      const [x, z] = COURSE[i]
-      const [px, pz] = COURSE[i - 1] ?? START
+  /** A pair of flags either side of each point, seen from the one before it, and the arrow over the pair that is next. */
+  const drawFlags = (course: readonly Point[], start: Point, next: number, last: boolean, under = false) => {
+    for (let i = 0; i < course.length; i++) {
+      const [x, z] = course[i]
+      const [px, pz] = course[i - 1] ?? start
+      const finish = i === course.length - 1
       const length = Math.hypot(x - px, z - pz)
       const [sx, sz] = [-(z - pz) / length, (x - px) / length]
-      if (Math.hypot(x - player.position.x, z - player.position.z) < 260) for (let side = -1; side < 2; side += 2) {
+      if (!(finish && under) && Math.hypot(x - player.position.x, z - player.position.z) < 260) for (let side = -1; side < 2; side += 2) {
         const [fx, fz] = [x + sx * side * FLAGS * 0.42, z + sz * side * FLAGS * 0.42]
-        scene.put('flag', fx, height(fx, fz), fz, Math.atan2(sz * side, sx * side) + Math.PI, i === COURSE.length - 1 ? 1.3 : 1)
+        scene.put('flag', fx, height(fx, fz), fz, Math.atan2(sz * side, sx * side) + Math.PI, finish ? 1.3 : 1)
       }
-      if (own && !has(own, FLAG.done) && i === own.a) mark(x, z, i === COURSE.length - 1 ? 'the finish' : '')
+      if (i === next) mark(x, z, finish && last ? 'the finish' : '', finish && under ? MARKER + 2.4 : MARKER)
     }
+  }
+  const nextOf = (own: Row | null) => (own && !has(own, FLAG.done) ? own.a : -1)
+  const drawPrix = (own: Row | null) => {
+    const next = nextOf(own)
+    const { x, z, yaw } = spotAt(0)
+    if (Math.hypot(x - player.position.x, z - player.position.z) < 260) scene.put('arch', x, height(x, z), z, yaw)
+    drawFlags(ROUND_FLAGS, ROUND_FLAGS[ROUND_FLAGS.length - 1], next < 0 ? -1 : next % ROUND_FLAGS.length, next === PRIX.length - 1, true)
   }
   const drawPanic = (round: Round, own: Row | null) => {
     const key = round.seed * 8 + round.a
@@ -166,7 +177,8 @@ export function createLook({ stage, scene, land, now, me, placeOf, nameOf, troop
       switch (round.game) {
         case 'lock': return drawLock(round)
         case 'hide': return drawHide(round)
-        case 'race': return drawRace(own)
+        case 'race': return drawFlags(COURSE, START, nextOf(own), true)
+        case 'prix': return drawPrix(own)
         case 'panic': return drawPanic(round, own)
         case 'monkey': return drawMonkeys(round, delta)
         case 'dance': return ring(land.stage[0], land.stage[1], 4.6, 1)

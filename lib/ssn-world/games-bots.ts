@@ -1,5 +1,6 @@
 import { EMOTES } from '../ssn-live/protocol'
-import { BOT, dice, FLAG, has, type Round, type Row } from './games-round'
+import { BOT, dice, FLAG, has, isBot, type Round, type Row } from './games-round'
+import { bend, covered, laneAt, PACE } from './games-prix'
 import {
   beatAt, COURSE, decoys, DOORWAY, HIDING, nookOf, playing, POINT, RING, routineOf, secondsIn, SIT, tempoOf, timetable, YARD, type Body, type Eyes, type Land,
 } from './games-rules'
@@ -17,6 +18,8 @@ export type Way = (goal: Point, x: number, z: number) => Point | null
 export type Ways = Pick<Wayfinder, 'ready' | 'fork'>
 
 const AHEAD = 5
+/** How much slower the bots ride than somebody on their own flat out. Tuned over a few hundred races: a clean ride mostly wins, an ordinary one about one time in three. */
+const EASY = 1.2
 /** One look at the whole map for each new goal, and next to nothing after that. The answer is only good until the next question. */
 export function createWay(find: () => Ways | undefined, blocked: Blocked): Way {
   const line = new Float32Array(AHEAD * 2)
@@ -224,6 +227,21 @@ export function think(bot: Bot, row: Row, round: Round, land: Land, eyes: Eyes, 
     const effort = 10.4 + keen * 1.9 + Math.sin(time * 0.5 + index * 2) * 0.9
     if (has(row, FLAG.done)) go(TOWER[0] + 26 + index * 1.5, TOWER[1] + 20, 2)
     else go(next[0] + off * 0.3, next[1] + off, Math.min(effort, time * 3.2))
+    return null
+  }
+
+  if (round.game === 'prix') {
+    // Metres into the race. Never less than it was: at a hairpin the road back is as near as the road on.
+    const at = bot.steps = Math.max(bot.steps, covered(row.a, bot.x, bot.z))
+    let effort = PACE.alone - EASY + keen * 0.9 + Math.sin(time * 0.35 + index * 2) * 0.5
+    const rival = isBot(row.name) ? people.find(other => !isBot(other.name)) : undefined
+    const body = rival && eyes(rival.name)
+    // They ease off when well ahead of you and try harder when well behind, so there is always somebody to race.
+    if (rival && body && !has(rival, FLAG.done)) effort -= Math.max(-0.9, Math.min(2.6, (at - covered(rival.a, body.x, body.z)) / 40))
+    if (has(row, FLAG.done)) effort = Math.max(0, 11 - (time - row.b / 100) * 2.4)
+    const top = Math.min(effort, PACE.tow) * (1 - 0.52 * Math.min(1, bend(at) / 1.5))
+    const speed = Math.max(0, Math.min(top, bot.speed + 4.4 * delta), bot.speed - 8 * delta)
+    go(...laneAt(at + 5 + speed * 0.45, ((index % 4) - 1.5) * 1.3), speed)
     return null
   }
 

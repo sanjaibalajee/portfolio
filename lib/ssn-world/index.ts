@@ -522,6 +522,10 @@ function* construct(canvas: HTMLCanvasElement, campus: Campus, { tier, still, li
     const rides = traffic.rides as unknown
     return rides && typeof rides === 'object' ? (rides as NonNullable<Traffic['rides']>) : undefined
   }
+  const closeRoad = (closed: boolean) => {
+    // Not here yet on a slow connection. It is asked again until it is.
+    if (typeof traffic.campus?.close === 'function') traffic.campus.close(closed)
+  }
   const gather: People['gather'] = (...crowd) => people.gather(...crowd)
   const pulse = (beat: number | null) => people.dance(beat)
   const music = part('music', from => from.startMusic(stage, { social: social(), gather, dance: pulse }))
@@ -530,7 +534,7 @@ function* construct(canvas: HTMLCanvasElement, campus: Campus, { tier, still, li
       quests.drop()
       quests.dismiss()
     },
-    busy: () => typeof sports.current?.line === 'string', studying: () => typeof quests.run?.index === 'number', sounding: () => audio.on, gather, pulse, rides: ridden, ways: () => quests.ways,
+    busy: () => typeof sports.current?.line === 'string', studying: () => typeof quests.run?.index === 'number', sounding: () => audio.on, gather, pulse, rides: ridden, closeRoad, ways: () => quests.ways,
   }))
   const festival = part('festival', from => from.createFestival(stage, {
     social, dress: code => people.setAvatar(code), real: () => weather.report.live === true,
