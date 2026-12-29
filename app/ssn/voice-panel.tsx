@@ -3,14 +3,15 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Mic, MicOff } from 'lucide-react'
 import type { Social } from '@/lib/ssn-live/social'
-import { createVoice, type Voice } from '@/lib/ssn-live/voice'
-import { browserKit, canTalk } from '@/lib/ssn-live/voice-kit'
+import type { Voice } from '@/lib/ssn-live/voice'
+import { canTalk } from '@/lib/ssn-live/voice-kit'
 import type { World } from '@/lib/ssn-world'
 import type { Company, Neighbour } from '@/lib/ssn-world/company'
 import { CapInline, ForKeys } from './keys'
 import { Face } from './social-face'
 import { button, focus } from './ui'
-import { onVoice, voiceNow, voiceOf } from './voice-now'
+import { joinCall } from './voice-join'
+import { onVoice, voiceNow } from './voice-now'
 
 const small = `min-h-11 min-w-11 touch-manipulation rounded-md border border-white/20 px-3 transition-colors hover:bg-white/10 ${focus}`
 
@@ -54,15 +55,15 @@ export function VoicePanel({ world, social, company }: { world: World; social: S
   const status = voice?.status ?? 'off'
   const friends = social.party().private
   const people = company.neighbours().filter(({ ref, muted }) => talkers.includes(ref) && !muted)
-  const join = () => voiceOf(social, () => createVoice(social, browserKit, (text, bad) => world.stage.bus.emit('say', { text, tone: bad ? 'bad' : 'plain' }))).join()
   return (
     <div>
       {status === 'off' ? (
         <>
           <p>{friends ? 'talk to your friends, wherever they are on campus. they get louder as you walk up.' : 'talk to whoever is standing near you. they get louder as you walk up, and past forty metres they are gone.'}</p>
           <p className="mt-2 text-white/75">{friends ? 'only people with your link can join.' : 'these are strangers, and nobody checks what is said. no numbers, no addresses, and leave if it isn\'t nice.'}</p>
-          <button type="button" className={`mt-4 w-full ${button.main}`} onClick={join}>join the call</button>
-          <p className="mt-2 text-xs text-white/70">you join with your mic off, so you can just listen. nothing is recorded.</p>
+          <button type="button" className={`mt-4 w-full ${button.main}`} onClick={() => joinCall(world, social, true)}>join and talk</button>
+          <button type="button" className={`mt-2 w-full ${button.quiet}`} onClick={() => joinCall(world, social, false)}>just listen</button>
+          <p className="mt-2 text-xs text-white/70">your browser asks for the microphone the first time. nothing is recorded.</p>
         </>
       ) : (
         <>
@@ -71,7 +72,7 @@ export function VoicePanel({ world, social, company }: { world: World; social: S
             {voice?.micOn ? <Mic size={18} aria-hidden="true" /> : <MicOff size={18} aria-hidden="true" />}
             {status === 'joining' ? 'joining' : voice?.micOn ? 'your mic is on. turn it off' : 'turn your mic on'}
           </button>
-          <ForKeys><p className="mt-2 text-xs text-white/70">or close this and hold <CapInline id="talk" /> while you talk.</p></ForKeys>
+          <ForKeys><p className="mt-2 text-xs text-white/70">or close this. tap <CapInline id="talk" /> to mute or unmute, or hold it while you talk.</p></ForKeys>
         </>
       )}
       <h3 className="mt-5 font-semibold">{people.length ? `${people.length} ${people.length === 1 ? 'other' : 'others'} in the call` : 'nobody else is in the call yet'}</h3>

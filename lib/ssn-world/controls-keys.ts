@@ -59,7 +59,7 @@ export const KEYS = [
   row('semester', ['KeyT'], 'attend a semester', 'campus', 'doing'),
   row('drop', ['KeyX'], 'drop the semester', 'campus', 'doing'),
   row('sound', ['KeyN'], 'sound', 'campus', 'doing'),
-  row('talk', ['KeyU'], 'hold to talk, once you are in a call', 'campus', 'doing'),
+  row('talk', ['KeyU'], 'voice: join, then tap to mute or unmute. hold to talk', 'campus', 'doing'),
   row('link', ['KeyK'], 'copy a link to this campus', 'campus', 'doing'),
 
   row('goto', ['KeyF'], 'go to a place, or a person', 'campus', 'opening', { pad: 11 }),

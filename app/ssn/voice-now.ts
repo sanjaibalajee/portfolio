@@ -6,6 +6,8 @@ const listeners = new Set<() => void>()
 const tell = () => listeners.forEach(listener => listener())
 let stop = () => {}
 
+/** The talk key went down. Heard by the part that knows about calls, once it is here. */
+export const TALK_EVENT = 'ssn-talk'
 export const voiceNow = () => current?.voice ?? null
 export const onVoice = (listener: () => void) => {
   listeners.add(listener)
