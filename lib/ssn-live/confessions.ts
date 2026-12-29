@@ -3,7 +3,7 @@
  * a request into an `Ask` with `readAsk` and hand it to the one `Box`, so they can't behave differently.
  *
  * What is written down: the newest 60 confessions for 30 days, those hidden by reports for as long, and the day each went up. Apart
- * from those, and for limits only, how much each network did that day, under a hash that changes daily, and how much all did (tally.ts); and for every
+ * from those, and for limits only, how much each network did that day, under a hash that changes daily, and a total for those already forgotten (tally.ts); and for every
  * slip four letters of a hash for whoever reacted to it or reported it, different for each slip and each button, which tell two networks apart and
  * lead back to nobody. No time of day is ever written down, and lists are kept in an order that says nothing about when.
  */
