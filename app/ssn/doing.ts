@@ -47,10 +47,13 @@ export function getUp({ walker }: World) {
 const WAYS_OUT: Partial<Record<Doing, string>> = {
   ride: 'get off', carried: 'get off', seated: 'get up', cricket: 'leave', football: 'leave', hoops: 'leave', pong: 'leave', table: 'get up',
 }
-/** In a race the cycle is part of the game, so getting off it is leaving. */
-export const racing = (world: World) => gamesOf(world)?.view()?.game === 'race'
+/** Which of the races is on, or ''. The cycle or scooter is part of the game, so getting off it is leaving. */
+export const racing = (world: World) => {
+  const game = gamesOf(world)?.view()?.game
+  return game === 'race' || game === 'prix' ? game : ''
+}
 /** What getting out of this is called, or '' when nothing has hold of you. */
-export const wayOut = (world: World, doing: Doing) => doing === 'ride' && racing(world) ? 'leave' : WAYS_OUT[doing] ?? (doing === 'walk' && world.interior.inside ? 'go out' : '')
+export const wayOut = (world: World, doing: Doing) => doing === 'ride' && racing(world) !== '' ? 'leave' : WAYS_OUT[doing] ?? (doing === 'walk' && world.interior.inside ? 'go out' : '')
 
 /** Gets the player out of a match, off a ride, up from a seat or out of a room, whichever they are in. Walking somewhere by themselves comes first. */
 export function stop(world: World) {

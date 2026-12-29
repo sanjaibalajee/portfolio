@@ -66,7 +66,7 @@ export function Controls({ world, ticker, view, photo, busy, emoting, onEmoting,
   const [hurry, setHurry] = useState(true)
   const [out, setOut] = useState('')
   /** On a cycle that is part of a game: getting off it leaves the race, on that key and in those words. */
-  const [race, setRace] = useState(false)
+  const [race, setRace] = useState<ReturnType<typeof racing>>('')
   const prompt = useRef<HTMLButtonElement>(null)
   const words = useRef<HTMLSpanElement>(null)
   const since = useRef(0)
@@ -105,7 +105,7 @@ export function Controls({ world, ticker, view, photo, busy, emoting, onEmoting,
     // Walking somewhere has a button of its own, with the same key on it.
     const way = !touch && world.walker.journey ? '' : wayOut(world, now)
     if (way !== out) setOut(way)
-    if (racing(world) !== race) setRace(!race)
+    if (racing(world) !== race) setRace(racing(world))
     setLayers(layersOf(world, photo))
     const { speed, fingers } = brace(world, now, touch && hurry)
     const { dataset } = document.documentElement
@@ -217,13 +217,14 @@ const HINTS: Partial<Record<Doing, [KeyId, string][]>> = {
   pong: [['strike', 'hit it as it reaches you'], ['stop', 'leave']],
   chase: [['run', 'run'], ['leave', 'leave the game']],
 }
-function Hints({ doing, race }: { doing: Doing; race: boolean }) {
+function Hints({ doing, race }: { doing: Doing; race: ReturnType<typeof racing> }) {
   const [on, setOn] = useState(true)
   useEffect(() => {
     const timer = setTimeout(() => setOn(false), 7000)
     return () => clearTimeout(timer)
   }, [])
-  const hints = HINTS[doing]?.map((hint): [KeyId, string] => (race && hint[0] === 'stop' ? ['leave', 'leave the race'] : hint))
+  // Scooters in a race are always flat out: there is nothing to hold down.
+  const hints = HINTS[doing]?.filter(([id]) => race !== 'prix' || id !== 'run').map((hint): [KeyId, string] => (race && hint[0] === 'stop' ? ['leave', 'leave the race'] : hint))
   if (!hints) return null
   return (
     <ul data-hints className={`${ROOMY} pointer-events-none absolute bottom-[calc(var(--bottom)+12px)] left-[var(--left)] grid gap-1.5 rounded-xl bg-[#0f1418]/70 p-3 text-xs transition-opacity duration-700 ${on ? 'opacity-100' : 'opacity-0'}`}>

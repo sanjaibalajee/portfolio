@@ -1,9 +1,10 @@
 import { dice, FLAG, has, isBot, mark, MOST, type GameId, type Round, type Row } from './games-round'
+import { clockTime, LAPS, PACE as FLAT_OUT, PRIX, ROUND_FLAGS } from './games-prix'
 import { GARDEN, TOWER } from './places'
 import type { Point } from './types'
 
 /**
- * The rules of the six games. No three.js and no DOM, so a script can play them.
+ * The rules of the seven games. No three.js and no DOM, so a script can play them.
  * `step` runs only on the referee's page; everything else can be worked out by anyone from the round itself.
  */
 
@@ -304,7 +305,7 @@ const hide: Rules = {
   },
 }
 
-// ---- the cycle race
+// ---- the two races
 
 /** From inside the gate barrier, along the main road, and round to the tower. The last one is the finish. */
 export const COURSE: readonly Point[] = [[640, 51], [560, 46], [480, 41], [390, 37], [300, 31], [203, 24], [110, 36], [36, 37], [2, -9]]
@@ -314,38 +315,41 @@ export const FLAGS = 12
 /** Nobody waits longer than this for the last one home. */
 const STRAGGLERS = 20
 const TOP = 13.6
-const courseLength = COURSE.reduce((sum, [x, z], i) => sum + Math.hypot(x - (COURSE[i - 1] ?? START)[0], z - (COURSE[i - 1] ?? START)[1]), 0)
+const lengthOf = (course: readonly Point[], start: Point) => course.reduce((sum, [x, z], i) => sum + Math.hypot(x - (course[i - 1] ?? start)[0], z - (course[i - 1] ?? start)[1]), 0)
 /** Quicker than this is not cycling. */
-export const FASTEST = Math.floor((courseLength / TOP) * 100 * 0.93)
+export const FASTEST = Math.floor((lengthOf(COURSE, START) / TOP) * 100 * 0.93)
+
+/** Flags in order, first one through the last pair wins. `row.a` is the flags passed, `row.b` the time, and `round.c` the winner's. */
+const betweenFlags = (course: readonly Point[], fastest: number) => ({ round, eyes, now }: Ref) => {
+  const people = playing(round)
+  const time = secondsIn(round, now)
+  for (const row of people) {
+    const body = eyes(row.name)
+    if (!body || has(row, FLAG.done)) continue
+    const next = course[row.a]
+    if (!next || away(body, ...next) > FLAGS) continue
+    if (row.a === course.length - 1 && time * 100 < fastest) continue
+    row.a++
+    if (row.a < course.length) continue
+    row.b = time * 100
+    mark(row, FLAG.done)
+    if (!round.c) {
+      round.c = time * 10
+      mark(row, FLAG.won)
+    }
+  }
+  return !people.length || people.every(row => has(row, FLAG.done)) || (round.c > 0 && time > round.c / 10 + STRAGGLERS)
+}
+const homeFirst = (round: Round) => playing(round).sort((p, q) => (has(p, FLAG.done) ? p.b : 1e6 - p.a) - (has(q, FLAG.done) ? q.b : 1e6 - q.a))
 
 const race: Rules = {
   title: 'gate to tower', where: 'the main gate', seconds: 120, bots: 3,
   blurb: 'a cycle race, with the brakes the college provides',
   brief: { rest: 'between the flags, all the way to the tower', tip: 'miss one and you go back for it' },
   begin() {},
-  step({ round, eyes, now }) {
-    const people = playing(round)
-    const time = secondsIn(round, now)
-    for (const row of people) {
-      const body = eyes(row.name)
-      if (!body || has(row, FLAG.done)) continue
-      const next = COURSE[row.a]
-      if (!next || away(body, ...next) > FLAGS) continue
-      if (row.a === COURSE.length - 1 && time * 100 < FASTEST) continue
-      row.a++
-      if (row.a < COURSE.length) continue
-      row.b = time * 100
-      mark(row, FLAG.done)
-      if (!round.c) {
-        round.c = time * 10
-        mark(row, FLAG.won)
-      }
-    }
-    return !people.length || people.every(row => has(row, FLAG.done)) || (round.c > 0 && time > round.c / 10 + STRAGGLERS)
-  },
+  step: betweenFlags(COURSE, FASTEST),
   card(round) {
-    const people = playing(round)
-    const order = [...people].sort((p, q) => (has(p, FLAG.done) ? p.b : 1e6 - p.a) - (has(q, FLAG.done) ? q.b : 1e6 - q.a))
+    const order = homeFirst(round)
     const [one, two] = order
     const close = two && has(two, FLAG.done) && two.b - one.b < 80
     return {
@@ -353,6 +357,30 @@ const race: Rules = {
         : close ? 'decided by a front wheel. the losing wheel has filed an appeal'
           : pick(['still late for class, but impressively', 'the security desk would like a word, and also your autograph', 'faster than the college bus, which was not racing'], round.seed),
       rows: order.map(row => ({ name: row.name, note: has(row, FLAG.done) ? `${(row.b / 100).toFixed(2)} s` : `${many(row.a, 'flag')}, then scenery` })),
+    }
+  },
+}
+
+/** Quicker than this is not two laps, even with every corner cut as close as the flags allow. */
+export const QUICKEST = Math.floor((lengthOf(PRIX, PRIX[PRIX.length - 1]) / FLAT_OUT.tow) * 100 * 0.85)
+const prix: Rules = {
+  title: 'clock tower prix', where: 'the main road, below the clock tower', seconds: 200, bots: 5,
+  blurb: 'scooters, two laps. last one home buys the chai',
+  brief: { rest: 'two laps round the clock tower', tip: 'tuck in behind somebody to go faster. brake for the hairpins' },
+  begin() {},
+  step: betweenFlags(PRIX, QUICKEST),
+  card(round) {
+    const order = homeFirst(round)
+    const [one, two] = order
+    const close = two && has(two, FLAG.done) && two.b - one.b < 60
+    const lapsOf = (row: Row) => Math.min(LAPS, 1 + Math.floor(row.a / ROUND_FLAGS.length))
+    return {
+      verdict: !has(one, FLAG.done) ? 'nobody finished. the tower has gone round more times than you have'
+        : close ? 'decided by a front mudguard. the tower clock has been asked for a replay'
+          : pick(['two laps of a clock, and still nobody is on time', 'the watchman counted every lap. nobody had asked', 'a clean race. the parking committee would like to know how'], round.seed),
+      rows: order.map((row, i) => ({
+        name: row.name, note: `${has(row, FLAG.done) ? clockTime(row.b) : `still on lap ${lapsOf(row)}`}${i && i === order.length - 1 ? ' · buys the chai' : ''}`,
+      })),
     }
   },
 }
@@ -626,7 +654,7 @@ const monkey: Rules = {
   },
 }
 
-export const RULES: Record<GameId, Rules> = { lock, hide, race, panic, dance, monkey }
+export const RULES: Record<GameId, Rules> = { lock, hide, race, panic, dance, monkey, prix }
 
 /** Whether these are numbers the game itself could have written. Rounds come from other people's pages. */
 export const sane = ({ game, a, b }: Round) => (game === 'panic' ? a < LEGS : game !== 'monkey' || b <= BITES)

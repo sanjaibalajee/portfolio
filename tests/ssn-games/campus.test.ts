@@ -94,7 +94,7 @@ for (const game of GAMES) {
     assert.equal(games.begin(game as GameId), true);
     let calls = 0;
     let triangles = 0;
-    const finished = playOut(page, 160, () => {
+    const finished = playOut(page, 230, () => {
       const cost = drawn(stage);
       calls = Math.max(calls, cost.calls);
       triangles = Math.max(triangles, cost.triangles);

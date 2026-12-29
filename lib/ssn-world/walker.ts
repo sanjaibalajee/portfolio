@@ -110,6 +110,8 @@ export class Walker implements Player {
   emote = -1
   emoteAt = 0
   pace = 1
+  /** How fast a ride goes flat out while a race has a say in it, or 0 for as fast as it likes. Nobody has to hold the run key down for a whole race. */
+  racing = 0
   seated = false
   /** The push being given, whoever gives it: x is sideways, y is forwards, each -1 to 1. A length of 1 runs. */
   readonly stick = { x: 0, y: 0 }
@@ -857,7 +859,7 @@ export class Walker implements Player {
 
   private ride(ride: Ride, x: number, y: number, running: boolean, delta: number) {
     const { position, solids } = this
-    const top = running ? ride.top : ride.cruise
+    const top = this.racing || (running ? ride.top : ride.cruise)
     this.braking = false
     if (y > 0.05) {
       if (this.drive < 0) this.drive = Math.min(0, this.drive + ride.brake * delta)

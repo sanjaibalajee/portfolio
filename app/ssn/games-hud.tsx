@@ -122,7 +122,7 @@ function Invited({ invite, onAnswer }: { invite: Invite; onAnswer: (yes: boolean
   }
   return (
     <section aria-label="an invitation" className={`pointer-events-auto w-full max-w-88 rounded-xl p-3 text-sm ${glass}`}>
-      <p role="status" className="leading-snug"><span className="font-semibold">{from}</span> {round !== null ? `is starting ${title}` : game === 'race' ? 'would like a race to the tower' : `would like a game of ${title}`}</p>
+      <p role="status" className="leading-snug"><span className="font-semibold">{from}</span> {round !== null ? `is starting ${title}` : game === 'race' ? 'would like a race to the tower' : game === 'prix' ? 'would like a race round the clock tower' : `would like a game of ${title}`}</p>
       {round !== null && <p className="mt-0.5 text-xs text-white/75 tabular-nums">{people} in{left !== null && ` · starts in ${left} s`}</p>}
       <div className="mt-2.5 grid grid-cols-2 gap-2">
         <button type="button" onClick={act(true)} aria-keyshortcuts="Y" className={`${button.main} px-2!`}>{round === null ? 'play' : 'join'} <CapInline id="accept" dark /></button>

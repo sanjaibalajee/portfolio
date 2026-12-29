@@ -104,6 +104,8 @@ export function createCampusTraffic(stage: Stage, fleet: Pick<Fleet, 'show' | 'p
   let nextSay = 0
   let trip = -1
   let turn = 0
+  /** For a race: nobody drives, though whoever is parked stays parked. */
+  let closed = false
 
   const add = (role: Role, kind: Kind, body: string, second: string, place = 0, way = '') => {
     const mover: Mover = {
@@ -186,6 +188,8 @@ export function createCampusTraffic(stage: Stage, fleet: Pick<Fleet, 'show' | 'p
       if (stays(mover)) {
         const errand = journeyOf(mover, false)
         if (between(hour, homeHours(mover)) && errand) drop(mover, errand, errand.track.length)
+      } else if (closed) {
+        // It will be somewhere on its way again once the road is open.
       } else if (role === 'shuttle') {
         const errand = journeyOf(mover, false)
         const seconds = now - (trip - bus++) * EVERY - APPROACH
@@ -456,6 +460,12 @@ export function createCampusTraffic(stage: Stage, fleet: Pick<Fleet, 'show' | 'p
       const reach = APPROACH + timeTo(errand.track, errand.booms[0]?.s ?? 0)
       return (((reach - stage.now() / 1000) % EVERY) + EVERY) % EVERY
     },
+    /** Shuts the college roads to everything with a timetable, or opens them again. Saying the same thing twice is fine. */
+    close(on: boolean) {
+      if (closed === on) return
+      closed = on
+      if (movers.length) reset()
+    },
     update(delta: number, things: readonly Thing[]) {
       if (!movers.length) {
         // A little of the planning each frame, so nobody notices it happening.
@@ -470,7 +480,7 @@ export function createCampusTraffic(stage: Stage, fleet: Pick<Fleet, 'show' | 'p
       }
       if (highway.jumped) reset()
       road.things = things
-      dispatch(delta)
+      if (!closed) dispatch(delta)
       liftBooms(delta)
       turn++
       for (let i = 0; i < movers.length; i++) {
