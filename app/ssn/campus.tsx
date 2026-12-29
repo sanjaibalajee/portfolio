@@ -659,6 +659,7 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
     const actions: Partial<Record<KeyId, () => void>> = {
       act: () => act(world), stop: () => stop(world), view: () => look(), selfie, photo: startPhoto, 'save-photo': takePhoto, 'end-photo': () => setPhoto(false),
       goto: () => open('goto'), map: () => open('map'), help: () => open('help'), chat: openChat, sound: toggleSound, talk: () => (voiceNow()?.status === 'on' ? voiceNow()?.hold(true) : openVoice()), link: share, emotes: () => setWheel(!wheel),
+      punch: () => world.blows.hit('punch'), kick: () => world.blows.hit('kick'),
       semester: attend, drop: () => (running ? quests.drop() : quests.dismiss()), onwards: () => walker.onwards(), 'mouse-look': () => walker.mouseLook(),
       menu() {
         if (wheel) setWheel(false)

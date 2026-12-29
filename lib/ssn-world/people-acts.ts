@@ -5,6 +5,7 @@ export const ACT = {
   crouch: 21, cheer: 22, pocket: 23, call: 24, sip: 25, lounge: 26, share: 27, rest: 28, hand: 29, read: 30,
   strum: 31, asleep: 32, cone: 33, facepalm: 34, highfive: 35, shuffle: 36, kuthu: 37, cake: 38, cards: 39, scooter: 40,
   sway: 41, handsup: 42, stepclap: 43,
+  punch: 44, kick: 45, ouch: 46,
 } as const
 export type ActName = keyof typeof ACT
 
@@ -29,4 +30,14 @@ export const stepOf = (speed: number) => Math.min(2.9, 0.6 + 0.272 * speed)
 export function gait(speed: number) {
   if (speed < 0.03) return 0
   return Math.min(4.2, 0.82 + 0.46 * speed) * Math.min(1, (speed / 0.7) ** 0.6)
+}
+
+/** One short move of a body, played once: when it began on `stage.time`, and how many seconds it takes. */
+export type Stunt = { act: number; at: number; lasts: number }
+const smooth = (t: number) => t * t * (3 - 2 * t)
+/** How far out a stunt is, 0 to 1 and back: out fast, and back at leisure. */
+export const swingOf = ({ at, lasts }: Stunt, time: number) => {
+  const t = (time - at) / lasts
+  if (t < 0 || t > 1) return 0
+  return t < 0.28 ? smooth(t / 0.28) : t < 0.5 ? 1 : 1 - smooth((t - 0.5) / 0.5)
 }

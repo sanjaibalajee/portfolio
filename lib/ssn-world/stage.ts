@@ -43,6 +43,10 @@ export type Player = {
   enabled: boolean
   /** Multiplies top speed on foot. 1 normally, a little more after a filter coffee. */
   pace: number
+  /** Knocks them back: metres a second, most of it gone in a quarter of a second. */
+  shove?: (x: number, z: number) => void
+  /** Faces that way at once. From behind, the camera stays where it is. */
+  faceTo?: (yaw: number) => void
   /** Seated on a bench or step: moving or jumping stands you up again. */
   seated: boolean
 }
@@ -71,6 +75,8 @@ export type Happenings = {
   bell: undefined
   pickup: { id: string; found: number; total: number }
   kick: { at: THREE.Vector3; power: number }
+  /** One visitor's fist or foot meeting another. */
+  hit: { at: THREE.Vector3; kind: 'punch' | 'kick' }
   goal: { score: number }
   bat: { quality: number; runs: number }
   wicket: undefined
@@ -114,6 +120,8 @@ export type Stage = {
   bus: Bus
   /** Other visitors, kept up to date by the live connection. */
   remotes: Map<number, Remote>
+  /** Short moves being played once, by Remote.id, and 0 for the player. They go over whatever that body was doing. */
+  stunts?: Map<number, { act: number; at: number; lasts: number }>
   /** Others are shown as they were a moment ago, `old` seconds. Somebody who knows where they are going may put them where they are by now. */
   foresee?: (remote: Remote, old: number, delta: number) => void
   /** Tags shown this frame. Cleared before each update; push to it every frame you want it shown. */
