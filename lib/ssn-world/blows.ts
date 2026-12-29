@@ -127,7 +127,7 @@ export function createBlows(stage: Stage, { social, busy = () => false }: BlowOp
     const [fx, fz] = [-Math.sin(player.yaw), -Math.cos(player.yaw)]
     let least: number = BLOWS.kick.reach
     for (const { id, name, position, riding } of remotes.values()) {
-      if (riding || isBot(id) || spared.has(id)) continue
+      if (riding || stage.passengers?.has(id) || isBot(id) || spared.has(id)) continue
       const [dx, dz] = [position.x - player.position.x, position.z - player.position.z]
       const away = Math.hypot(dx, dz)
       // Right on top of each other there is no in front.

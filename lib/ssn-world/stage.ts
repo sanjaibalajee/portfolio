@@ -122,6 +122,8 @@ export type Stage = {
   remotes: Map<number, Remote>
   /** Short moves being played once, by Remote.id, and 0 for the player. They go over whatever that body was doing. */
   stunts?: Map<number, { act: number; at: number; lasts: number }>
+  /** Whoever is sitting in somebody's buggy, by Remote.id, and 0 for the player: which way their seat faces, and how fast it is going. */
+  passengers?: Map<number, { yaw: number; speed: number }>
   /** Others are shown as they were a moment ago, `old` seconds. Somebody who knows where they are going may put them where they are by now. */
   foresee?: (remote: Remote, old: number, delta: number) => void
   /** Tags shown this frame. Cleared before each update; push to it every frame you want it shown. */

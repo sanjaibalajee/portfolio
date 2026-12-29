@@ -5,7 +5,7 @@ export const ACT = {
   crouch: 21, cheer: 22, pocket: 23, call: 24, sip: 25, lounge: 26, share: 27, rest: 28, hand: 29, read: 30,
   strum: 31, asleep: 32, cone: 33, facepalm: 34, highfive: 35, shuffle: 36, kuthu: 37, cake: 38, cards: 39, scooter: 40,
   sway: 41, handsup: 42, stepclap: 43,
-  punch: 44, kick: 45, ouch: 46,
+  punch: 44, kick: 45, ouch: 46, passenger: 47,
 } as const
 export type ActName = keyof typeof ACT
 

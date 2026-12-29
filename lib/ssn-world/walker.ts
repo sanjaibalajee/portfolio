@@ -58,6 +58,9 @@ type Ride = (typeof RIDES)[Mount]
 /** Sitting in the bus: nothing to drive, but a good deal to stand back from. */
 const ABOARD = { eye: 1.2, back: 0, reach: 2.7, selfie: 0.95 }
 
+/** On a bench of somebody else's buggy. */
+const BESIDE = { eye: 1.5, back: 0, reach: 1.6, selfie: 1.05 }
+
 /** How near and far the wheel or a pinch can take the camera in each view, and where it starts. */
 const ZOOM = {
   first: { from: 0, start: 0, to: 0 },
@@ -134,6 +137,7 @@ export class Walker implements Player {
   perch = 0
   /** Being driven: the seat moves and you go with it. */
   carried = false
+  private cradle: typeof ABOARD = ABOARD
   /** Moving things nearby. Filled in by the traffic. */
   readonly obstacles: Obstacle[] = []
   surroundings: Surroundings | null = null
@@ -395,7 +399,7 @@ export class Walker implements Player {
   /** Walks to a place along the paths, until you take over. */
   travel(stage: Stage, finder: Wayfinder, goal: Point, label: string, look?: Point) {
     if (this.carried) {
-      stage.bus.emit('say', { text: 'get off the bus first' })
+      stage.bus.emit('say', { text: 'get off first' })
       return false
     }
     // Before the paths have come down something else answers for them, and whatever is made with it would be kept.
@@ -575,7 +579,8 @@ export class Walker implements Player {
   }
 
   /** Take a seat in something somebody else is driving. `ride` it from then on, once it has moved. */
-  climbIn() {
+  climbIn(what: 'bus' | 'buggy' = 'bus') {
+    this.cradle = what === 'bus' ? ABOARD : BESIDE
     this.carried = this.seated = true
     this.riding = this.mount = null
     this.velocity.set(0, 0)
@@ -1020,7 +1025,7 @@ export class Walker implements Player {
   pose(camera: THREE.PerspectiveCamera, still: boolean) {
     const delta = this.beat
     const { view, from, want, offset, outset, aim } = this
-    const ride = this.carried ? ABOARD : this.mount ? RIDES[this.mount] : null
+    const ride = this.carried ? this.cradle : this.mount ? RIDES[this.mount] : null
     this.calm = still
     const pace = Math.min(1, this.speed / 4)
     // Down at every footfall, and across from one foot to the other once every two.

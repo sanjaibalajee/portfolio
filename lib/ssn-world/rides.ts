@@ -3,7 +3,7 @@ import type { CampusTraffic, Mover } from './campus-traffic'
 import { inside, random } from './geo'
 import { RIDER } from './people'
 import { GATE, GATE_FACING, PLACES } from './places'
-import type { Prompt, Stage } from './stage'
+import type { Prompt, Remote, Stage } from './stage'
 import { evenly, nearestOn } from './traffic-roads'
 import type { Point } from './types'
 import { RACK } from './vehicle-models'
@@ -16,6 +16,9 @@ const PEDALS = (Math.PI * 2) / RIDER.cycle.gear
 const SLOTS = 7
 /** Beyond this a parked ride is not worth drawing. */
 const SEEN = 170
+/** Somebody who sets off in a buggy this close to one of ours has taken that one, in metres. */
+const LENT = 3.5
+const SETTING_OFF = 3
 const FRAMES = ['#17181b', '#17181b', '#5c1a20', '#1d3563', '#17181b', '#1f4a37', '#26282d']
 const SCOOTERS = ['#8b2030', '#e3e1d8', '#5f7f92', '#c8a24a']
 const NAMES: Record<Mount, [string, string]> = {
@@ -124,14 +127,17 @@ export function* startRides(stage: Stage, fleet: Fleet, walker: Walker, campus: 
     return Math.atan2(ground.heightAt(x + dx, z + dz) - ground.heightAt(x - dx, z - dz), length * 2)
   }
 
-  const leave = (ride: Ride) => {
+  /** Stands where it was left, unless that is where the buses go. Then somebody wheels it to the side. */
+  const settle = (ride: Ride) => {
     const { length, width } = SIZE[ride.kind]
     ride.taken = false
+    ride.y = ground.heightAt(ride.x, ride.z)
+    ride.goal = campus.aside(ride.x, ride.z, ride.yaw, length / 2, width / 2)
+  }
+  const leave = (ride: Ride) => {
     ride.speed = ride.brake = ride.pitch = 0
     ride.lean = ride.kind === 'buggy' ? 0 : 0.09
-    ride.y = ground.heightAt(ride.x, ride.z)
-    // It stays where you left it, unless that is where the buses go. Then somebody wheels it to the side.
-    ride.goal = campus.aside(ride.x, ride.z, ride.yaw, length / 2, width / 2)
+    settle(ride)
     mine = null
     bus.emit('ride', { kind: null })
   }
@@ -196,7 +202,7 @@ export function* startRides(stage: Stage, fleet: Fleet, walker: Walker, campus: 
   /** Buses at a stop, or standing still close enough to climb on to. */
   const lookForBus = () => {
     catching = null
-    if (!fleet.ready || !player.enabled || mine || aboard || player.riding || player.lift) return
+    if (!fleet.ready || !player.enabled || mine || aboard || player.riding || player.lift || walker.carried) return
     for (const mover of campus.movers) {
       if (!campus.isBus(mover) || mover.speed > 0.2 || Math.abs(mover.x - player.position.x) > 9 || Math.abs(mover.z - player.position.z) > 9) continue
       for (const door of DOORS) {
@@ -256,6 +262,37 @@ export function* startRides(stage: Stage, fleet: Fleet, walker: Walker, campus: 
 
   /** Vehicles under other visitors, kept only while they ride. */
   const borrowed = new Map<number, Vehicle & { seen: number }>()
+  /** The buggy of ours that each of them drove off in. Every page has its own, and one left behind would be solid and in the way of whoever wants to hop in. */
+  const lent = new Map<number, Ride>()
+  const out = new Set<Ride>()
+  const lend = ({ id, speed, position: { x, z } }: Remote) => {
+    // Somebody going past at speed has brought their own.
+    if (speed > SETTING_OFF) return
+    let [ride, least]: [Ride | null, number] = [null, LENT]
+    for (const each of rides) {
+      const away = Math.hypot(each.x - x, each.z - z)
+      if (each.kind === 'buggy' && !each.taken && away < least) [ride, least] = [each, away]
+    }
+    if (!ride) return
+    ride.taken = true
+    ride.goal = null
+    lent.set(id, ride)
+    out.add(ride)
+  }
+  /** Those who have got off, or gone. It stands where they were last seen in it. */
+  const takeBack = () => {
+    for (const [id, ride] of lent) {
+      const last = borrowed.get(id)
+      const who = stage.remotes.get(id)
+      // Out of sight for a moment is not the same as having got off.
+      if (who ? who.riding === 'buggy' : last && stage.time - last.seen < 5) continue
+      lent.delete(id)
+      out.delete(ride)
+      borrowed.delete(id)
+      if (last) Object.assign(ride, { x: last.x, z: last.z, yaw: last.yaw })
+      settle(ride)
+    }
+  }
   const showRemotes = (delta: number, lit: boolean) => {
     const { time } = stage
     for (const remote of stage.remotes.values()) {
@@ -265,6 +302,7 @@ export function* startRides(stage: Stage, fleet: Fleet, walker: Walker, campus: 
         ride = { ...createVehicle(remote.riding, remote.riding === 'cycle' ? FRAMES[remote.id % FRAMES.length] : remote.riding === 'scooter' ? SCOOTERS[remote.id % SCOOTERS.length] : '#f0efe9', remote.riding === 'buggy' ? '#2a6f9e' : '#33475b'), seen: 0, yaw: remote.yaw }
         ride.crew = false
         borrowed.set(remote.id, ride)
+        if (ride.kind === 'buggy') lend(remote)
       }
       const turned = Math.atan2(Math.sin(remote.yaw - ride.yaw), Math.cos(remote.yaw - ride.yaw)) / Math.max(delta, 1e-3)
       const ease = 1 - Math.exp(-delta * 6)
@@ -280,6 +318,7 @@ export function* startRides(stage: Stage, fleet: Fleet, walker: Walker, campus: 
       ride.seen = time
       fleet.show(ride)
     }
+    takeBack()
     for (const [id, ride] of borrowed) if (time - ride.seen > 5) borrowed.delete(id)
   }
 
@@ -376,6 +415,7 @@ export function* startRides(stage: Stage, fleet: Fleet, walker: Walker, campus: 
           }
         }
         ride.lit = lit && ride.taken
+        if (out.has(ride)) continue
         if (Math.abs(ride.x - camera.position.x) < SEEN && Math.abs(ride.z - camera.position.z) < SEEN) fleet.show(ride)
       }
       if (nearest && fleet.ready && !mine && !aboard && player.enabled && !player.riding && !player.seated) {

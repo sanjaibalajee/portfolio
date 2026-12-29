@@ -229,7 +229,7 @@ export function Controls({ world, ticker, view, photo, busy, emoting, onEmoting,
 /** The keys that matter for what you have just started doing, for a few seconds. */
 const HINTS: Partial<Record<Doing, [KeyId, string][]>> = {
   ride: [['jump', 'ring the bell'], ['run', 'go faster'], ['stop', 'get off']],
-  carried: [['stop', 'get off, once it stops'], ['view', 'change the view']],
+  carried: [['stop', 'get off'], ['view', 'change the view']],
   cricket: [['strike', 'swing, as it arrives'], ['stop', 'leave']],
   football: [['strike', 'hold for power, let go to shoot'], ['turn-left', 'aim'], ['turn-right', 'aim'], ['stop', 'leave']],
   hoops: [['act', 'shoot'], ['jump', 'jump first, if you like'], ['stop', 'leave']],
