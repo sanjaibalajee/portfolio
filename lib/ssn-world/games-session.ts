@@ -1,6 +1,6 @@
 import { botName, EDGE, newBot, pullIn, think, type Bot, type Say, type Way } from './games-bots'
 import {
-  BOT, FLAG, has, isBot, LASTS, lastsFor, mark, MOST, newRow, readClaim, readRound, writeClaim, writeRound, type Ask, type GameId, type Round, type Row,
+  BOT, FLAG, has, isBot, LASTS, lastsFor, mark, MOST, newRow, PHASES, readClaim, readRound, writeClaim, writeRound, type Ask, type GameId, type Round, type Row,
 } from './games-round'
 import { beside, spotAt } from './games-prix'
 import { blankMemory, cardOf, COURSE, COURSES, joinable, onHold, passing, playing, RULES, sane, secondsIn, START, timetable, type Body, type Card, type Eyes, type Land, type Memory, type Ref } from './games-rules'
@@ -42,6 +42,12 @@ const ALL_IN = 1500
 const FRESH = 5000
 /** But nobody waits this long after the last person came in: whoever should have said go has wandered off. */
 const PATIENCE = 600_000
+/** No step for this long means that the page was put away. */
+const NAP = 3000
+/** Back from being away, how long to listen before saying anything: the others may have gone on without us. */
+const LISTEN = 2500
+/** And how long to take somebody else's word for it that they have. */
+const CATCH_UP = 10_000
 /** Others are seen about this late, so a referee judges their own whereabouts as late: nobody gets a head start for keeping score. */
 const LATE = 220
 /** How long a referee has to notice a pair of flags I have passed before I mention it. */
@@ -60,6 +66,7 @@ export type Told = {
   way?: Way
 }
 
+const rank = ({ phase }: Round) => PHASES.indexOf(phase)
 const tagOf = ({ game, id, seed }: Round) => `${game} ${id} ${seed}`
 const signature = ({ id, phase, a, b, c, rows }: Round) => `${id} ${phase} ${a} ${b} ${c} ${rows.map(row => `${row.name}:${row.flags}:${row.a}:${Math.floor(row.b / 10)}`).join(' ')}`
 
@@ -119,8 +126,18 @@ export class Session {
   private was = -1
   /** The flags I know I have passed, whatever the referee has seen, and when we last agreed. */
   private counted = { round: '', flags: 0, agreed: 0 }
-  /** When somebody last sat down at the game I keep score for. */
+  /** How many are in while it waits, and when the last of them came. Everybody counts, since anybody may have to say when. */
+  private sat = 0
   private lastIn = 0
+  /** Whether there was a connection when I sat down. */
+  private paired = false
+  /** The round I last said I am not in, though somebody had written me down for it. */
+  private denied = ''
+  /** The round that went on without me while I was away, though I was waiting for it. */
+  private lost = ''
+  /** When I last did anything at all, and when I was last back from being away. */
+  private stepped = 0
+  private backAt = -Infinity
   /** What else I have been called since I sat down. */
   private past: number[] = []
 
@@ -184,6 +201,22 @@ export class Session {
     return !!this.round && this.referee(this.round) === this.me
   }
 
+  /** Whether the word to go is mine to give. */
+  get mayStart() {
+    return this.round?.phase === 'gather' && this.refereeing && this.sure
+  }
+
+  /** Not just back from somewhere, with no idea of what has happened since. */
+  private get sure() {
+    return !this.paired || (this.link.together && !this.link.away && this.link.now() - this.backAt > LISTEN)
+  }
+
+  /** Away, or back so recently that others know better. */
+  private get behind() {
+    const now = this.link.now()
+    return this.link.away || (this.stepped > 0 && now - this.stepped > NAP) || now - this.backAt < CATCH_UP
+  }
+
   /** The monkeys that count, when this page is the one counting. */
   get troop() {
     return this.refereeing ? this.table?.memory.troop ?? null : null
@@ -213,7 +246,8 @@ export class Session {
     // The record it replaces must not be mistaken for this one.
     if (table.round?.id === round.id) round.id = (round.id + 1) % 256
     this.chosen = tagOf(round)
-    this.lastIn = now
+    this.paired = this.link.together
+    this.sat = 0
     Object.assign(table, { round, memory: blankMemory(), heardAt: now, sent: '' })
     this.bots.clear()
     this.publish(table)
@@ -229,6 +263,9 @@ export class Session {
     this.quit()
     this.past = []
     this.chosen = tagOf(this.tables[table].round!)
+    this.denied = ''
+    this.paired = true
+    this.sat = 0
     this.ask(table, round.id, 'join')
     return true
   }
@@ -242,7 +279,7 @@ export class Session {
   /** Whoever started it needn't wait for more people. */
   hurry() {
     const { table } = this
-    if (table?.round?.phase === 'gather' && this.refereeing) this.advance(table, 'ready')
+    if (table && this.mayStart) this.advance(table, 'ready')
   }
 
   leave() {
@@ -253,10 +290,16 @@ export class Session {
 
   /** Gets out of whatever we are in, telling the referee if that is someone else. */
   private quit() {
-    const { table } = this
+    const { table, asked } = this
     const round = table?.round
-    if (!table || !round) return
-    const refereeing = this.refereeing
+    const { chosen, refereeing } = this
+    this.chosen = this.lost = ''
+    if (!table || !round) {
+      // On our way in, or passed over while we were away: either could still put us back in our seat.
+      if (asked?.ask === 'join') this.ask(asked.table, asked.round, 'leave')
+      for (const each of this.tables) if (!this.link.together && each.round && tagOf(each.round) === chosen) each.round = null
+      return
+    }
     const row = round.rows.find(each => each.name === this.me)
     if (row) mark(row, FLAG.gone)
     this.bots.clear()
@@ -265,7 +308,6 @@ export class Session {
     if (refereeing) this.handOver(table)
     else if (!playing(round).some(each => !isBot(each.name))) round.phase = 'end'
     if (round.phase === 'end') table.round = null
-    this.chosen = ''
   }
 
   /** Tells the referee about a button: a dance score, or what to hide as. Or about flags they missed. */
@@ -302,13 +344,15 @@ export class Session {
     if (!asked) return
     const round = this.tables[asked.table].round
     const row = round?.id === asked.round ? round.rows.find(each => each.name === this.me) : undefined
-    const settled = asked.ask === 'join' ? !!row
-      : asked.ask === 'leave' ? !row || has(row, FLAG.gone) && now - asked.since > 2 * RETRY
+    const settled = asked.ask === 'join' ? !!row && !has(row, FLAG.gone)
+      : asked.ask === 'leave' ? (!row || has(row, FLAG.gone)) && now - asked.since > 2 * RETRY
         : !row || (asked.ask === 'score' ? row.b >= asked.value : asked.ask === 'flags' ? row.a >= asked.value : row.a === asked.value)
     // The answer to a join pressed at the last moment may still be on its way.
     const missed = asked.ask === 'join' && round?.id === asked.round && !row && now - asked.since > 2 * RETRY && !joinable(round, now)
     if (settled || missed || now - asked.since > GIVE_UP || round?.id !== asked.round) {
       if (!settled && asked.ask === 'join') this.told.say?.(missed ? 'they started without you. there will be another' : 'that game has gone quiet. start one of your own')
+      // Said once. Don't keep at it.
+      if (!settled && asked.ask === 'join' && !this.round) this.chosen = ''
       this.asked = null
       return
     }
@@ -331,9 +375,16 @@ export class Session {
     const next = readRound(bytes, now)
     if (!next || !sane(next)) return
     const old = table.round
-    if (!old || old.id !== next.id) return this.consider(table, next, from, now)
+    if (!old || tagOf(old) !== tagOf(next)) return this.consider(table, next, from, now)
+    if (rank(next) < rank(old)) {
+      // They have been away, and think that it hasn't begun. Tell them instead of going back with them.
+      if (from < 0 || !this.seated(old)) return
+      table.sent = ''
+      return this.publish(table)
+    }
     if (!this.mayWrite(table, old, next, from, now)) return
     const mine = this.seated(old)
+    if (mine && old.phase === 'gather' && !this.seated(next)) this.lost = tagOf(next)
     table.round = next
     table.heardAt = now
     this.keepName(table, next)
@@ -400,6 +451,10 @@ export class Session {
   }
 
   private mayWrite(table: Table, old: Round, next: Round, from: number, now: number) {
+    // It went on while we were away. What was on the shelf when the line came back says so too, without saying who wrote it.
+    if (rank(next) > rank(old) && this.behind && this.seated(old)) {
+      if (playing(next).some(({ name }) => name !== this.me && (from < 0 ? this.link.present(name) : name === from))) return true
+    }
     if (from < 0 || !next.rows.some(row => row.name === from)) return false
     const referee = this.referee(old)
     const member = old.rows.some(row => row.name === from)
@@ -407,7 +462,7 @@ export class Session {
       // The referee goes by another name now.
       || this.sameSeat(old, next, from)
       // We were away long enough for someone else to take over.
-      || (member && referee === this.me && has(next.rows.find(row => row.name === this.me) ?? newRow(0), FLAG.gone))
+      || ((member || this.behind) && referee === this.me && !playing(next).some(row => row.name === this.me))
   }
 
   /** Of two that began at the same moment, whether ours stays. Both pages have to come to the same answer. */
@@ -457,7 +512,6 @@ export class Session {
     if (!round || round.id !== id || this.referee(round) !== this.me) return
     const row = round.rows.find(each => each.name === name)
     if (ask === 'join') {
-      if (!row || has(row, FLAG.gone)) this.lastIn = this.link.now()
       if (row && round.phase !== 'end') mark(row, FLAG.gone, false)
       else if (!row && joinable(round, this.link.now())) this.seat(round, name)
     } else if (ask === 'rename') {
@@ -515,8 +569,13 @@ export class Session {
   step(delta: number, eyes: Eyes) {
     const now = this.link.now()
     this.keepSeat()
+    if (this.stepped > 0 && now - this.stepped > NAP) this.backAt = now
+    this.stepped = now
     // Nobody has gone quiet: we can't hear. Deciding anything now would leave two games where there was one.
-    if (this.link.away) return void this.tables.forEach(table => (table.heardAt = now))
+    if (this.link.away || this.cutOff(now)) {
+      this.backAt = now
+      return void this.tables.forEach(table => (table.heardAt = now))
+    }
     this.chase(now)
     const { me } = this
     const own = eyes(me)
@@ -527,16 +586,19 @@ export class Session {
       if (!round) continue
       if (!this.seated(round)) {
         // Somebody else's. It clears itself away if they all vanish, or if nobody has mentioned it for a while.
-        if (tagOf(round) === this.chosen && onHold(round) && !this.asked && joinable(round, now)) {
-          // We were passed over while we were away, sending somebody the link most likely. We never said we were leaving.
-          this.ask(this.tables.indexOf(table), round.id, 'join')
-          continue
-        }
+        if (this.lost && this.lost === tagOf(round) && this.lost === this.chosen && !this.asked && this.sure) this.comeBack(table, round, now)
+        this.deny(table, round)
         const quiet = now - table.heardAt
         if (now - round.at > lastsFor(round) + 5000 || quiet > SILENT * 1.6 || (this.referee(round) < 0 && quiet > SILENT)) table.round = null
         continue
       }
+      this.lost = ''
       const held = onHold(round) && this.link.together && this.referee(round) === me
+      if (onHold(round)) {
+        const { length } = playing(round)
+        if (length > this.sat) this.lastIn = now
+        this.sat = length
+      }
       if (!held && now - round.at > lastsFor(round) + 9000) {
         table.round = null
         this.bots.clear()
@@ -545,8 +607,43 @@ export class Session {
       }
       if (own) this.countFlags(round, own, now)
       this.passOver(table, round, now)
-      if (this.referee(round) !== me) this.lastIn = now
-      if (this.referee(round) === this.me) this.keepScore(table, delta, see, now)
+      // Whoever has the job after me gets their full time to say something.
+      if (this.referee(round) === this.me) table.heardAt = now
+      if (this.referee(round) === this.me && this.sure) this.keepScore(table, delta, see, now)
+    }
+  }
+
+  /** The line has been down for so long that nobody has a name any more. A game that waits for people can wait for us too. */
+  private cutOff(now: number) {
+    if (!this.paired || this.link.together) return false
+    const table = this.tables.find(({ round }) => round && onHold(round) && tagOf(round) === this.chosen)
+    if (!table) return false
+    if (now - table.round!.at < PATIENCE) return true
+    table.round = null
+    this.chosen = ''
+    return false
+  }
+
+  /** Asked to join, gave up, and then they heard us after all. They would be waiting for somebody who isn't coming. */
+  private deny(table: Table, round: Round) {
+    const tag = tagOf(round)
+    if (tag === this.chosen || tag === this.denied || this.asked || !this.link.together || this.referee(round) === this.me) return
+    if (!playing(round).some(({ name }) => name === this.me)) return
+    this.denied = tag
+    this.ask(this.tables.indexOf(table), round.id, 'leave')
+  }
+
+  /** We were passed over while we were away, sending somebody the link most likely. We never said that we were leaving. */
+  private comeBack(table: Table, round: Round, now: number) {
+    const row = round.rows.find(each => each.name === this.me)
+    if (onHold(round) && row && this.referee(round) < 0) {
+      // Whoever took over has gone as well, so it is ours again.
+      mark(row, FLAG.gone, false)
+      table.sent = ''
+    } else if (joinable(round, now)) this.ask(this.tables.indexOf(table), round.id, 'join')
+    else if (!onHold(round)) {
+      this.chosen = this.lost = ''
+      this.told.say?.('they started without you. there will be another')
     }
   }
 
@@ -650,7 +747,7 @@ export class Session {
 
   private noticePhase() {
     const { round } = this
-    const now = round ? `${round.id} ${round.phase}` : ''
+    const now = round ? `${tagOf(round)} ${round.phase}` : ''
     if (now === this.known) return
     this.known = now
     if (round) this.finished = round.phase === 'end' ? { ...round, rows: round.rows.map(row => ({ ...row })) } : null

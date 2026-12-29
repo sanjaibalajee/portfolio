@@ -831,7 +831,7 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
         if (session.card && free()) stage.offer(once)
       }
       // Whoever called it needn't wait for the clock.
-      if (round?.phase === 'gather' && session.round === round && session.refereeing && (onHold(round) && link.together || round.rows.length > 1 || secondsIn(round, link.now()) > 2)) {
+      if (round?.phase === 'gather' && session.round === round && session.mayStart && (onHold(round) && link.together || round.rows.length > 1 || secondsIn(round, link.now()) > 2)) {
         start.text = playing(round).length > 1 ? 'start now' : 'start without them'
         stage.offer(start)
       }
