@@ -10,7 +10,7 @@ export function CampusCard() {
       <div className="flex items-center justify-between gap-4 p-4 max-sm:flex-col max-sm:items-stretch">
         <div>
           <h2 className="text-base font-medium tracking-tight text-neutral-900 dark:text-neutral-100">walk round my college</h2>
-          <p className="mt-1 text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">ssn, in 3d, in your browser. start at the clock tower, eat at rishabs, be late for class.</p>
+          <p className="mt-1 text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">you can be late to class too</p>
         </div>
         <span className="shrink-0 rounded-lg bg-neutral-900 px-4 text-center py-2.5 text-sm font-medium text-white transition-colors group-hover:bg-neutral-700 dark:bg-neutral-100 dark:text-neutral-900 dark:group-hover:bg-white">walk in <span aria-hidden="true">→</span></span>
       </div>
