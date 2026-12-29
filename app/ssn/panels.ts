@@ -39,7 +39,7 @@ export const PANELS: PanelEntry[] = [
   { id: 'avatar', label: 'outfit', note: 'what you look like, and the name over your head', key: 'o', icon: OutfitIcon, load: () => import('./avatar') },
   { id: 'people', label: 'people', note: 'who is here, chat, and bringing friends', key: 'c', icon: PeopleIcon, load: () => import('./social'), needs: 'company', badge: watchLines },
   { id: 'music', label: 'music', note: 'one song for the whole campus. queue the next', key: 'j', icon: JukeboxIcon, load: () => import('./music'), needs: 'music', badge: watchSongs },
-  { id: 'games', label: 'games', note: 'six quick games, and what is on today', key: 'g', icon: GamesIcon, load: () => import('./games'), needs: 'games', badge: watchGames },
+  { id: 'games', label: 'games', note: 'seven quick games, and what is on today', key: 'g', icon: GamesIcon, load: () => import('./games'), needs: 'games', badge: watchGames },
 ]
 
 /** Anything `open` can show in the frame. The confession board has no button on the dock: it is opened at the board and from the menu. */

@@ -26,6 +26,8 @@ export const NEEDS: Record<Round['game'], readonly Thing[]> = {
   lock: ['arrow', 'lock'], hide: [...GUISES, 'arrow'], race: ['flag', 'arrow'], panic: ['arrow'], dance: [], monkey: ['monkey', 'snack', 'arrow'], prix: ['flag', 'arch', 'arrow'],
 }
 const MARKER = 4.4
+/** Where the arch stands. */
+const LINE = spotAt(0)
 
 /** What the games look like from here. Rules and scores live elsewhere: this only reads them. */
 export function createLook({ stage, scene, land, now, me, placeOf, nameOf, troop }: Looking) {
@@ -118,7 +120,7 @@ export function createLook({ stage, scene, land, now, me, placeOf, nameOf, troop
   const nextOf = (own: Row | null) => (own && !has(own, FLAG.done) ? own.a : -1)
   const drawPrix = (own: Row | null) => {
     const next = nextOf(own)
-    const { x, z, yaw } = spotAt(0)
+    const { x, z, yaw } = LINE
     if (Math.hypot(x - player.position.x, z - player.position.z) < 260) scene.put('arch', x, height(x, z), z, yaw)
     drawFlags(ROUND_FLAGS, ROUND_FLAGS[ROUND_FLAGS.length - 1], next < 0 ? -1 : next % ROUND_FLAGS.length, next === PRIX.length - 1, true)
   }

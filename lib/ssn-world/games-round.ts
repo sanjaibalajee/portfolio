@@ -120,8 +120,8 @@ export function readRound(bytes: Uint8Array, now: number): Round | null {
   return { game, id: bytes[2], phase, at, seed: view.getUint16(4), a: bytes[10], b: bytes[11], c: view.getUint16(12), rows }
 }
 
-/** What a player tells the referee, who can see where people are but not which buttons they press. `rename` is the same person by another name, and its value is the old one. */
-export const ASKS = ['join', 'leave', 'score', 'guise', 'rename'] as const
+/** What a player tells the referee, who can see where people are but not which buttons they press. `rename` is the same person by another name, and its value is the old one. `flags` is how many somebody racing has passed, for when the referee wasn't looking. */
+export const ASKS = ['join', 'leave', 'score', 'guise', 'rename', 'flags'] as const
 export type Ask = (typeof ASKS)[number]
 export type Claim = { table: number; round: number; ask: Ask; value: number; name: number }
 

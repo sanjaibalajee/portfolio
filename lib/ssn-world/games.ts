@@ -14,7 +14,7 @@ import { createLook, NEEDS } from './games-look'
 import { beside, PACE, PRIX, ROUND_FLAGS, tucked } from './games-prix'
 import { FLAG, has, isBot, LASTS, type GameId, type Round } from './games-round'
 import {
-  ACCUSE, beatAt, CARRY, cardOf, carrierOf, decoys, HIDING, legLeft, legLimit, playing, POINT, PROPS, routineOf, RULES, secondsIn, SIT, START, tempoOf, timetable, type Beat, type Body, type Land,
+  ACCUSE, beatAt, CARRY, cardOf, carrierOf, decoys, HIDING, legLeft, legLimit, onHold, playing, POINT, PROPS, routineOf, RULES, secondsIn, SIT, START, tempoOf, timetable, type Beat, type Body, type Land,
 } from './games-rules'
 import { createScene } from './games-scene'
 import { Session, startOf } from './games-session'
@@ -93,6 +93,8 @@ export type GameView = {
   /** Where to go, for the arrow. */
   target: Point | null
   people: number
+  /** It waits for the word to go, so there are no seconds to count. */
+  held: boolean
   /** Started by me, so I may start it early. */
   mine: boolean
   /** Eyes covered: seconds until the seeker may look. */
@@ -110,7 +112,9 @@ export type Invite = {
   /** The round to join, or null when saying yes starts one. */
   round: number | null
   people: number
-  /** Whole seconds until it starts, or null when it has started already or is waiting for us. */
+  /** It hasn't begun yet. */
+  gathering: boolean
+  /** Whole seconds until it starts, or null when it waits for the word to go, when it has started already or is waiting for us. */
   left: number | null
 }
 /** The dance as it stands: the beat it is on, the steps, and how the last one went. */
@@ -330,7 +334,7 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
   }
   /** Close behind somebody there is less wind. It lasts just long enough to pull out and pass them. */
   const draught = (round: Round) => {
-    for (const { name } of round.rows) {
+    for (const { name } of playing(round)) {
       const other = name === session.me ? null : placeOf(name)
       if (other && tucked({ x: player.position.x, z: player.position.z, yaw: player.yaw, speed: player.speed }, other)) tow = stage.time + SLING
     }
@@ -346,7 +350,7 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
       return mount(kind, at, look)
     }
     if (round.game === 'prix') walker.racing = has(row, FLAG.done) ? 0 : draught(round)
-    if (riding && player.riding !== kind && !has(row, FLAG.done)) {
+    if (player.riding !== kind && !has(row, FLAG.done)) {
       remount.text = `back on the ${kind}`
       stage.offer(remount)
     }
@@ -700,21 +704,22 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
     const people = playing(round)
     return {
       game: round.game, title: RULES[round.game].title, from: nameOf(people[0]?.name ?? -1), round: round.id, people: people.length,
-      left: round.phase === 'gather' ? Math.max(0, Math.ceil(LASTS.gather / 1000 - secondsIn(round, link.now()))) : null,
+      gathering: round.phase === 'gather', left: round.phase === 'gather' && !onHold(round) ? Math.max(0, Math.ceil(LASTS.gather / 1000 - secondsIn(round, link.now()))) : null,
     }
   })
   /** One at a time: whoever asked us in person, then whatever is about to start. */
   const inviting = (): Invite | null => {
     if (indoors.room || session.round || session.card || options.busy?.() === true) return null
-    if (asked) return { game: asked.game, title: RULES[asked.game].title, from: nameOf(asked.who), round: null, people: 1, left: null }
-    return offers().find(offer => offer.left !== null && !refused(offer.from)) ?? null
+    if (asked) return { game: asked.game, title: RULES[asked.game].title, from: nameOf(asked.who), round: null, people: 1, gathering: false, left: null }
+    return offers().find(offer => offer.gathering && !refused(offer.from)) ?? null
   }
   const answer = (yes: boolean) => {
     const offer = invite
     invite = null
     if (!offer) return
     if (offer.round === null) asked = null
-    if (!yes) return void declined.set(offer.from, stage.time + NO)
+    // Something that waits is still waiting a minute later. Once is enough to say no to that.
+    if (!yes) return void declined.set(offer.from, stage.time + (offer.gathering && offer.left === null ? 10 * NO : NO))
     const round = session.open.find(each => each.id === offer.round && each.game === offer.game)
     if (offer.round === null) begin(offer.game)
     else if (round) join(round)
@@ -730,6 +735,7 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
   /** What only needs looking at now and then. */
   const lookAbout = () => {
     connection.refresh(!!session.round && session.round.phase !== 'end')
+    session.keepSeat()
     // Open again only once the card is gone: until then everybody is still sitting on the road.
     options.closeRoad?.((session.round?.phase !== 'gather' && session.round?.game === 'prix') || session.over?.game === 'prix')
     const { open } = session
@@ -776,14 +782,17 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
       const now = link.now()
       const inside = secondsIn(round, now)
       const { title, seconds } = RULES[round.game]
-      const { line, target } = sayWhat({ round, row, land, together: link.together, nameOf, placeOf, feet, tow: stage.time < tow })
+      // Only when somebody reads them: half the page asks for this just to know which game is on.
+      let said: ReturnType<typeof sayWhat> | null = null
+      const words = () => (said ??= sayWhat({ round, row, land, together: link.together, nameOf, placeOf, feet, tow: stage.time < tow }))
       const play = round.phase === 'play'
+      const held = onHold(round) && link.together
       const has15 = round.game === 'hide' && play && !round.a
       const of = round.phase === 'gather' ? (link.together && link.others() ? LASTS.gather / 1000 : 1.2) : !play ? LASTS.ready / 1000 : has15 ? HIDING : round.game === 'dance' ? (106 / tempoOf(round)) * 60 : seconds
       const leg = play && round.game === 'panic' ? legLeft(round, land, now) : null
       return {
-        game: round.game, title, phase: round.phase, line, target: target && (lead ?? target), people: playing(round).length,
-        left: Math.max(0, leg === null ? of - inside : round.b ? 0 : leg), of: leg === null ? of : legLimit(round, land),
+        game: round.game, title, phase: round.phase, get line() { return words().line }, get target() { return words().target && (lead ?? words().target) }, people: playing(round).length,
+        held, left: held ? 0 : Math.max(0, leg === null ? of - inside : round.b ? 0 : leg), of: leg === null ? of : legLimit(round, land),
         mine: session.refereeing, covered: has15 && has(row, FLAG.it) ? Math.max(0, HIDING - inside) : 0,
         guise: round.game === 'hide' && play && !has(row, FLAG.it) && !has(row, FLAG.done) ? row.a : null,
         dancing: round.game === 'dance' && play,
@@ -795,6 +804,8 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
       return () => void listeners.delete(listener)
     },
     update(delta) {
+      // First of all: with a new name we would look like somebody who isn't playing.
+      session.keepSeat()
       if ((waited += delta) > 0.25 || (indoors.room && session.round)) {
         waited = 0
         lookAbout()
@@ -820,8 +831,8 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
         if (session.card && free()) stage.offer(once)
       }
       // Whoever called it needn't wait for the clock.
-      if (round?.phase === 'gather' && session.round === round && session.refereeing && (round.rows.length > 1 || secondsIn(round, link.now()) > 2)) {
-        start.text = round.rows.length > 1 ? 'start now' : 'start without them'
+      if (round?.phase === 'gather' && session.round === round && session.refereeing && (onHold(round) && link.together || round.rows.length > 1 || secondsIn(round, link.now()) > 2)) {
+        start.text = playing(round).length > 1 ? 'start now' : 'start without them'
         stage.offer(start)
       }
       if (!round || !RIDDEN[round.game]) remotes.delete(GHOST)

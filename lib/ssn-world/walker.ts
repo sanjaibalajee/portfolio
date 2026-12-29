@@ -859,6 +859,8 @@ export class Walker implements Player {
 
   private ride(ride: Ride, x: number, y: number, running: boolean, delta: number) {
     const { position, solids } = this
+    // A thumb goes round in a circle, so leaning into a bend would let go of the throttle. With keys it doesn't, and a race should be the same race for both.
+    if (this.racing && y > 0.05) y = Math.min(1, (y * Math.hypot(x, y)) / Math.max(Math.abs(x), y))
     const top = this.racing || (running ? ride.top : ride.cruise)
     this.braking = false
     if (y > 0.05) {

@@ -84,11 +84,14 @@ export const PACE = { alone: 13, tow: 14.5 }
 type Rider = { x: number; z: number; yaw: number; speed: number }
 /** Whether one rider is close enough behind another to be out of the wind. */
 export function tucked(me: Rider, other: Rider) {
-  if (other.speed < 7) return false
+  if (me.speed < 7 || other.speed < 7) return false
   const [fx, fz] = [-Math.sin(me.yaw), -Math.cos(me.yaw)]
   const [dx, dz] = [other.x - me.x, other.z - me.z]
   const ahead = dx * fx + dz * fz
   return ahead > 1.6 && ahead < 13 && Math.abs(dx * fz - dz * fx) < 1.5 + ahead * 0.05 && Math.cos(other.yaw - me.yaw) > 0.8
 }
 
-export const clockTime = (hundredths: number) => `${Math.floor(hundredths / 6000)}:${((hundredths % 6000) / 100).toFixed(2).padStart(5, '0')}`
+export function clockTime(time: number) {
+  const hundredths = Math.round(time)
+  return `${Math.floor(hundredths / 6000)}:${((hundredths % 6000) / 100).toFixed(2).padStart(5, '0')}`
+}

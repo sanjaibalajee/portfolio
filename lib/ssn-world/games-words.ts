@@ -1,6 +1,6 @@
 import { FLAG, has, type Round, type Row } from './games-round'
 import { clockTime, covered, LAPS, PRIX, ROUND_FLAGS } from './games-prix'
-import { carrierOf, COURSE, playing, PROPS, RULES, timetable, type Land } from './games-rules'
+import { carrierOf, COURSE, homeFirst, onHold, playing, PROPS, RULES, timetable, type Land } from './games-rules'
 import type { Point } from './types'
 
 /** What the bar at the top says while a game is on. No three.js and no DOM. */
@@ -16,6 +16,10 @@ export function sayWhat({ round, row, land, together, nameOf, placeOf, feet, tow
   const people = playing(round)
   const count = (flag: number) => people.filter(each => has(each, flag)).length
   const { brief } = RULES[round.game]
+  if (onHold(round) && together) {
+    const host = people[0]
+    return only(people.length < 2 ? 'waiting for people. start when you like' : host === row ? `${people.length} of 8 in. start when everyone is here` : `${people.length} of 8 in. ${nameOf(host.name)} says when`)
+  }
   if (round.phase === 'gather') return only(people.length > 1 ? `${people.length} of 8 in` : together ? 'waiting for people' : 'finding you some company')
   const chased = () => `run from ${listed(people.filter(each => has(each, FLAG.it)).map(each => nameOf(each.name)))}`
   if (round.phase === 'ready') return only(has(row, FLAG.it) ? brief.it ?? brief.rest : round.game === 'lock' ? chased() : brief.rest)
@@ -38,11 +42,13 @@ export function sayWhat({ round, row, land, together, nameOf, placeOf, feet, tow
       return only(`flag ${row.a + 1} of ${COURSE.length}${people.length > 1 ? ` · ${th(1 + ahead)}` : ''}`, COURSE[row.a] ?? null)
     }
     case 'prix': {
-      if (has(row, FLAG.done)) return only(`home in ${clockTime(row.b)}${people.length > 1 ? ` · ${th(1 + people.filter(each => has(each, FLAG.done) && each.b < row.b).length)}` : ''}`)
+      if (has(row, FLAG.done)) return only(`home in ${clockTime(row.b)}${people.length > 1 ? ` · ${th(1 + homeFirst(round).indexOf(row))}` : ''}`)
       // Flag by flag would be too slow to notice being overtaken.
       const into = (each: Row) => {
         const body = placeOf(each.name)
-        return has(each, FLAG.done) ? Infinity : body ? covered(each.a, body.x, body.z) : 0
+        // Not in sight yet, or just gone from it: at the last flags they passed, or behind everybody.
+        const from = body ? [body.x, body.z] as const : PRIX[each.a - 1]
+        return has(each, FLAG.done) ? Infinity : from ? covered(each.a, from[0], from[1]) : -Infinity
       }
       const mine = into(row)
       const place = 1 + people.filter(each => each !== row && into(each) > mine).length
