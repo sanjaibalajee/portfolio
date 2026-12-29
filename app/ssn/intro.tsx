@@ -8,8 +8,8 @@ import { focus } from './ui'
 
 const main = `min-h-12 touch-manipulation rounded-lg px-5 text-sm font-semibold transition-colors ${focus}`
 
-/** With large text on, the words on a phone grow up to where the way in would leave the screen. */
-const ROOMY = 'max-sm:[--spacing:min(0.25rem,4.5px)] max-sm:[--text-xs:min(0.75rem,15px)] max-sm:[--text-sm:min(0.875rem,17px)] max-sm:[--text-base:min(1rem,19px)] [@media(max-height:480px)]:[--spacing:min(0.25rem,4px)]! [@media(max-height:480px)]:[--text-xs:min(0.75rem,14px)]! [@media(max-height:480px)]:[--text-sm:min(0.875rem,16px)]! [@media(max-height:480px)]:[--text-base:min(1rem,18px)]! [@media(max-height:480px)]:[--text-3xl:min(1.875rem,34px)]'
+/** With large text on, the words grow up to where the way in would leave the screen. */
+const ROOMY = '[--spacing:min(0.25rem,5px)] [--text-xs:min(0.75rem,19px)] [--text-sm:min(0.875rem,22px)] [--text-base:min(1rem,24px)] [--text-5xl:min(3rem,64px)] sm:[@media(max-height:640px)]:[--spacing:min(0.25rem,4px)] sm:[@media(max-height:640px)]:[--text-xs:min(0.75rem,16px)] sm:[@media(max-height:640px)]:[--text-sm:min(0.875rem,18px)] sm:[@media(max-height:640px)]:[--text-base:min(1rem,18px)] sm:[@media(max-height:640px)]:[--text-5xl:min(3rem,48px)] max-sm:[--spacing:min(0.25rem,4.5px)] max-sm:[--text-xs:min(0.75rem,15px)] max-sm:[--text-sm:min(0.875rem,17px)] max-sm:[--text-base:min(1rem,19px)] [@media(max-height:480px)]:[--spacing:min(0.25rem,4px)]! [@media(max-height:480px)]:[--text-xs:min(0.75rem,14px)]! [@media(max-height:480px)]:[--text-sm:min(0.875rem,16px)]! [@media(max-height:480px)]:[--text-base:min(1rem,18px)]! [@media(max-height:480px)]:[--text-3xl:min(1.875rem,34px)]'
 
 type IntroProps = {
   state: 'asking' | 'loading' | 'ready' | 'none' | 'lost'
@@ -127,7 +127,7 @@ export function Intro({ state, fell, step, friends, eager, you, onChange, onWalk
   const tight = covered > 0 && box.typing
   const flat = <button type="button" onClick={onFlat} className={`${main} border border-white/40 bg-black/65 text-white hover:bg-black/75`}>flat map</button>
   return (
-    <div className={`${ROOMY} pointer-events-none absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/90 via-black/60 via-50% to-transparent pb-[calc(var(--bottom)+34px)] pt-[calc(var(--top)+52px)] pl-[calc(var(--left)+4px)] pr-[var(--right)] md:pl-[calc(var(--left)+24px)]`} style={{ paddingBottom: tight ? covered + 12 : undefined }}>
+    <div className={`${ROOMY} pointer-events-none absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/90 via-black/60 via-50% to-transparent pb-[calc(var(--bottom)+34px)] pt-[calc(var(--top)+36px+min(1rem,28px))] pl-[calc(var(--left)+4px)] pr-[var(--right)] md:pl-[calc(var(--left)+24px)]`} style={{ paddingBottom: tight ? covered + 12 : undefined }}>
       {/* What still does not fit scrolls, rather than going under the way back. The margins leave room for the focus rings. */}
       <div className="pointer-events-auto -mx-1 -mb-1 min-h-0 max-w-xl overflow-y-auto overscroll-contain px-1 pb-1 [scrollbar-width:none] [text-shadow:0_1px_3px_rgb(0_0_0/.75)]">
         <h1 className={`text-[min(2rem,34px)] font-semibold leading-tight tracking-tight sm:text-5xl [@media(max-height:480px)]:text-3xl ${tight ? '[@media(max-height:480px)]:hidden' : ''}`}>ssn, 2021 to 2025</h1>

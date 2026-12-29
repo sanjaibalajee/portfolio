@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { landing } from '../../app/ssn/arrive'
+import { landing, partOf } from '../../app/ssn/arrive'
 import { placeOf } from '../../app/ssn/read'
 import type { World } from '../../lib/ssn-world'
 import { standBack, type Spot } from '../../lib/ssn-world/directory'
@@ -50,4 +51,17 @@ test('going to the library lands you outside its doors, near enough to go in', (
   const { at, look } = placeOf(campusWith([]), 'library')!
   assert.ok(Math.hypot(at[0] - DEPART.at[0], at[1] - DEPART.at[1]) < 2)
   assert.ok(look[1] < at[1], 'facing the building')
+})
+
+test('a place that is fetched after the campus says what it is waiting for', () => {
+  assert.equal(partOf({ kind: 'spot', label: 'confession board', at: [0, 0], part: 'confess' }), 'confess')
+  assert.equal(partOf({ kind: 'room', id: 'library', label: 'library' }), 'library')
+  assert.equal(partOf({ kind: 'spot', label: 'here', at: [0, 0] }), undefined)
+  assert.equal(partOf({ kind: 'place', id: 'library', label: 'central library' }), 'library')
+  assert.equal(partOf({ kind: 'place', id: 'tower', label: 'clock tower' }), undefined)
+})
+
+test('the confession board in the list asks for its part', () => {
+  const list = readFileSync(new URL('../../app/ssn/goto.tsx', import.meta.url), 'utf8')
+  assert.match(list, /label: 'confession board'[^\n]*part: 'confess'/)
 })

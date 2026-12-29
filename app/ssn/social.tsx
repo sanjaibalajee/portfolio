@@ -98,6 +98,20 @@ function Row({ person, company, close }: { person: Neighbour; company: Company; 
   )
 }
 
+/** Reports that never went out. The person is muted by now, and so is gone from where the button was. */
+function Unsent({ company }: { company: Company }) {
+  return (
+    <ul aria-label="reports that did not go out" className="mb-3 shrink-0 empty:hidden">
+      {company.unsent.map(({ ref, name }) => (
+        <li key={ref} className="flex items-center gap-2 text-xs leading-snug text-white/75">
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{name} is muted, but the report didn&apos;t go out</span>
+          <button type="button" className={`${small} shrink-0`} onClick={() => company.reportAgain(ref)} aria-label={`send the report about ${name} again`}>send it again</button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** Which one you are, for when a friend asks. */
 function Me({ me, onChange }: { me: Person; onChange: () => void }) {
   return (
@@ -193,23 +207,24 @@ function Chat({ company, inRoom }: { company: Company; inRoom: boolean }) {
   if (social.chat === 'off') return <p className="text-white/80">chat is off for now. waving works, and so does standing next to someone.</p>
   return (
     // On a phone held sideways there is no height for all of this in one column: what was said goes on the left, what to say on the right.
-    <div data-wide className={`flex min-h-0 flex-1 flex-col gap-3 [@media(max-height:640px)]:gap-2 [@media(max-height:480px)]:grid [@media(max-height:480px)]:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] [@media(max-height:480px)]:gap-3 ${notice ? '[@media(max-height:480px)]:grid-rows-[auto_minmax(0,1fr)]' : ''}`}>
+    // Where even the shortest list leaves no room for the rest, which is with large text on, all of it scrolls. The margins leave room for the focus rings.
+    <div data-wide className={`-m-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-1 [@media(max-height:640px)]:gap-2 [@media(max-height:480px)]:grid [@media(max-height:480px)]:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] [@media(max-height:480px)]:gap-3 ${notice ? '[@media(max-height:480px)]:grid-rows-[auto_minmax(0,1fr)]' : ''}`}>
       {notice && (
-        <div className="flex shrink-0 items-center rounded-lg bg-[#ffcf4a]/15 pl-3 text-xs leading-snug text-white [@media(max-height:480px)]:col-span-2">
+        <div className="flex shrink-0 items-center rounded-lg bg-[#ffcf4a]/15 pl-3 text-xs leading-snug text-white">
           <p className="min-w-0 flex-1 py-1.5">{WARNING}</p>
           <button type="button" onClick={() => setNotice(false)} aria-label="put the warning away" className={`grid size-11 shrink-0 touch-manipulation place-items-center rounded-md text-white/80 hover:text-white ${focus}`}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
       )}
-      <div className="flex min-h-0 flex-1 flex-col gap-2">
-        <ul aria-label="what people have said" aria-live="polite" className="-mx-1 min-h-14 flex-1 overflow-y-auto overscroll-contain sm:[@media(min-height:641px)]:min-h-28">
+      <div className="flex min-h-14 flex-1 flex-col gap-2 sm:[@media(min-height:641px)]:min-h-[clamp(56px,168px-3.5rem,112px)] [@media(max-height:480px)]:col-start-1 [@media(max-height:480px)]:min-h-0">
+        <ul aria-label="what people have said" aria-live="polite" className="-mx-1 min-h-14 flex-1 overflow-y-auto overscroll-contain sm:[@media(min-height:641px)]:min-h-[clamp(56px,168px-3.5rem,112px)]">
           {lines.length ? lines.slice(-60).map(line => <Said key={`${line.ref} ${line.id}`} line={line} company={company} />)
             : <li className="px-1 py-2 text-white/75">{social.together ? 'quiet so far. somebody has to say it first.' : 'nobody to talk to online, but the regulars in the common room do answer.'}</li>}
           <li ref={end} aria-hidden="true" />
         </ul>
       </div>
-      <div className="flex shrink-0 flex-col gap-3 [@media(max-height:640px)]:gap-2 [@media(max-height:480px)]:min-h-0 [@media(max-height:480px)]:overflow-y-auto">
+      <div className="contents [@media(max-height:480px)]:col-start-2 [@media(max-height:480px)]:row-span-full [@media(max-height:480px)]:row-start-1 [@media(max-height:480px)]:flex [@media(max-height:480px)]:min-h-0 [@media(max-height:480px)]:flex-col [@media(max-height:480px)]:gap-2 [@media(max-height:480px)]:overflow-y-auto">
         <div className="flex shrink-0 items-center gap-1 rounded-lg bg-white/5 p-1 [@media(max-height:480px)]:p-0" role="radiogroup" aria-label="who hears it">
           {(['near', 'all'] as const).map(option => (
             <label key={option} className="flex min-h-11 flex-1 cursor-pointer touch-manipulation items-center justify-center rounded-md has-checked:bg-white/15 has-checked:font-semibold has-focus-visible:outline-2 has-focus-visible:outline-[#ffcf4a]">
@@ -217,7 +232,7 @@ function Chat({ company, inRoom }: { company: Company; inRoom: boolean }) {
             </label>
           ))}
         </div>
-        <div ref={watchFade} className={`flex shrink-0 gap-1.5 ${fades} ${social.chat === 'on' ? 'overflow-x-auto *:shrink-0 [scrollbar-width:none] sm:[@media(max-height:480px)]:max-h-25 sm:[@media(max-height:480px)]:flex-wrap sm:[@media(max-height:480px)]:overflow-y-auto sm:[@media(min-height:641px)]:max-h-36 sm:[@media(min-height:641px)]:flex-wrap sm:[@media(min-height:641px)]:overflow-y-auto' : 'max-h-[6.6rem] flex-wrap overflow-y-auto [@media(max-height:480px)]:max-h-36 sm:[@media(min-height:641px)]:max-h-60'}`} aria-label="say it in one tap" role="group">
+        <div ref={watchFade} className={`flex min-h-11 gap-1.5 ${fades} ${social.chat === 'on' ? 'overflow-x-auto *:shrink-0 [scrollbar-width:none] sm:[@media(max-height:480px)]:max-h-25 sm:[@media(max-height:480px)]:flex-wrap sm:[@media(max-height:480px)]:overflow-y-auto sm:[@media(min-height:641px)]:max-h-36 sm:[@media(min-height:641px)]:flex-wrap sm:[@media(min-height:641px)]:overflow-y-auto' : 'max-h-[6.6rem] flex-wrap overflow-y-auto [@media(max-height:480px)]:max-h-36 sm:[@media(min-height:641px)]:max-h-60'}`} aria-label="say it in one tap" role="group">
           {CHAT_PHRASES.map(phrase => <button key={phrase} type="button" className={small} onClick={() => say(phrase)}>{phrase}</button>)}
         </div>
         {social.chat === 'on' && (
@@ -334,6 +349,7 @@ export default function People({ world, social: live, close, open }: SheetProps)
           </button>
         ))}
       </div>
+      <Unsent company={company} />
       <div id="people-inside" role="tabpanel" aria-labelledby={`people-${tab}`} className="flex min-h-0 flex-1 flex-col">
         {tab === 'here' && <Here company={company} close={close} onTab={setTab} onName={() => {
           asked.name = true

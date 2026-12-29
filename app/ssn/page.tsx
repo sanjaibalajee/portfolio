@@ -12,8 +12,11 @@ export const viewport: Viewport = { viewportFit: 'cover', interactiveWidget: 're
 const maps = { campus: process.env.SSN_CAMPUS ?? '/ssn/campus.json', land: process.env.SSN_LAND ?? '/ssn/land.json' }
 const plan = process.env.SSN_PLAN ?? '/ssn/plan.svg'
 
+/** Where everyone meets. `SSN_LIVE_URL` goes before it, and set to nothing it turns the shared campus off. Previews and local copies are one-player unless told otherwise. */
+const live = process.env.VERCEL_ENV === 'production' ? 'https://sanjai-ssn.sanjaigiri5.workers.dev' : ''
+
 export default async function Page() {
   // Read per request, so changing the live server doesn't need a new build.
   await connection()
-  return <Campus endpoint={process.env.SSN_LIVE_URL?.trim() ?? ''} maps={maps} plan={<Plan file={plan} />} />
+  return <Campus endpoint={(process.env.SSN_LIVE_URL ?? live).trim()} maps={maps} plan={<Plan file={plan} />} />
 }

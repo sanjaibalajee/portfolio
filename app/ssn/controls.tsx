@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowUp, Bell, ChevronsRight, Navigation, X } from 'lucide-react'
 import type { World } from '@/lib/ssn-world'
 import type { KeyId } from '@/lib/ssn-world/controls-keys'
@@ -15,7 +15,7 @@ import { scoreOf } from './read'
 import { VIEW_NAMES, VIEW_NOTES } from './settings'
 import { Stick } from './stick'
 import { useFrame, type Ticker } from './ticker'
-import { focus, glass, letGo } from './ui'
+import { focus, glass, letGo, ROOMY } from './ui'
 import { Emotes } from './wheel'
 
 /** What the phone does in your hand, in milliseconds. Only the moments worth feeling. */
@@ -117,10 +117,18 @@ export function Controls({ world, ticker, view, photo, busy, emoting, onEmoting,
     else if (since.current === 0 && 'moving' in dataset) delete dataset.moving
   }, 100)
 
-  useEffect(() => {
-    document.documentElement.toggleAttribute('data-emoting', emoting && touch)
-    return () => document.documentElement.removeAttribute('data-emoting')
-  }, [emoting, touch])
+  // Remarks keep clear of the emotes, so they have to know how far up those reach.
+  useLayoutEffect(() => {
+    const { dataset, style } = document.documentElement
+    const box = emoting && touch && document.querySelector('[data-emotes]')?.getBoundingClientRect()
+    if (!box) return
+    dataset.emoting = left ? 'left' : 'right'
+    style.setProperty('--emotes', `${Math.ceil(window.innerHeight - box.top) + 8}px`)
+    return () => {
+      delete dataset.emoting
+      style.removeProperty('--emotes')
+    }
+  }, [emoting, touch, left, short, size, doing])
 
   const side = left ? 'left' : 'right'
   const spot = ([across, up]: readonly [number, number]): React.CSSProperties => ({ [side]: across, bottom: up })
@@ -136,10 +144,10 @@ export function Controls({ world, ticker, view, photo, busy, emoting, onEmoting,
 
   return (
     <>
-      <Stick world={world} />
+      <Stick world={world} away={busy} />
       {touch && !gone && doing === 'walk' && <FirstThumbs world={world} ticker={ticker} above={(layout.jump[1] + 60) * scale + 10} />}
       <div style={touch ? { [side]: `var(--${side})`, bottom: 'calc(var(--bottom) + 10px)', scale: String(scale), transformOrigin: `bottom ${side}` } : undefined}
-        className={`${touch ? 'absolute z-10 size-0' : 'pointer-events-none absolute inset-x-0 bottom-[calc(var(--bottom)+2.5rem+26px)] flex justify-center gap-2 px-4'} ${gone ? 'invisible!' : ''}`}>
+        className={`${touch ? 'absolute z-10 size-0' : `${ROOMY} pointer-events-none absolute inset-x-0 bottom-[calc(var(--bottom)+var(--spacing)*10+26px)] flex justify-center gap-2 px-4`} ${gone ? 'invisible!' : ''}`}>
         {/* On a pitch the timing is the game, so it acts on the way down. Lifting the thumb, or losing it, is heard by the games themselves, so holding for power works from here too. */}
         <button ref={prompt} hidden data-prompt type="button" aria-keyshortcuts="E" onMouseDown={event => event.preventDefault()}
           {...pressWhen(isSport(doing), () => {
@@ -181,7 +189,14 @@ export function Controls({ world, ticker, view, photo, busy, emoting, onEmoting,
       <style>{`
         html[data-sport] [data-semester]{display:none}
         [data-thin]{transition:opacity .35s}
-        @media (max-height:480px){html[data-emoting] :is([data-semester],[data-dock]){visibility:hidden}}
+        html[data-emoting] [data-remarks]{bottom:var(--emotes)}
+        html[data-emoting] [data-thumbs]{opacity:0}
+        @media (max-height:480px){
+          html[data-emoting] :is([data-semester],[data-dock]){visibility:hidden}
+          html[data-emoting] [data-remarks]{bottom:calc(var(--bottom) + 20px);left:calc(var(--left) + 128px);right:calc(var(--right) + 270px);padding-inline:0}
+          html[data-emoting=left] [data-remarks]{left:calc(var(--left) + 270px);right:calc(var(--right) + 128px)}
+          body:has(dialog[open] [data-wide]) [data-remarks]{visibility:hidden}
+        }
         @media (prefers-reduced-motion:reduce){[data-thin]{transition:none;opacity:1!important}}
         html[data-hands=touch][data-moving] [data-thin]{opacity:.7}
         body:has([data-prompt]:not([hidden]),[data-playing],[data-hints]) [data-first-keys]{opacity:0}
@@ -211,7 +226,7 @@ function Hints({ doing, race }: { doing: Doing; race: boolean }) {
   const hints = HINTS[doing]?.map((hint): [KeyId, string] => (race && hint[0] === 'stop' ? ['leave', 'leave the race'] : hint))
   if (!hints) return null
   return (
-    <ul data-hints className={`pointer-events-none absolute bottom-[calc(var(--bottom)+12px)] left-[var(--left)] grid gap-1.5 rounded-xl bg-[#0f1418]/70 p-3 text-xs transition-opacity duration-700 ${on ? 'opacity-100' : 'opacity-0'}`}>
+    <ul data-hints className={`${ROOMY} pointer-events-none absolute bottom-[calc(var(--bottom)+12px)] left-[var(--left)] grid gap-1.5 rounded-xl bg-[#0f1418]/70 p-3 text-xs transition-opacity duration-700 ${on ? 'opacity-100' : 'opacity-0'}`}>
       {hints.map(([id, words]) => <li key={id} className="flex items-center gap-2"><span className="grid min-w-12 justify-items-end"><CapInline id={id} /></span>{words}</li>)}
     </ul>
   )
@@ -233,11 +248,11 @@ function FirstThumbs({ world, ticker, above }: { world: World; ticker: Ticker; /
     setKnown(true)
   }, 250)
   if (known) return null
-  const words = 'pointer-events-none absolute whitespace-nowrap rounded bg-[#0f1418]/70 px-2 py-1 text-xs text-white transition-opacity duration-500'
+  const words = `${ROOMY} pointer-events-none absolute whitespace-nowrap rounded bg-[#0f1418]/70 px-2 py-1 text-xs text-white transition-opacity duration-500`
   return (
     <>
-      <p className={`${words} bottom-[calc(var(--bottom)+142px)] ${left ? 'right-[calc(var(--right)+4px)]' : 'left-[calc(var(--left)+4px)]'} ${walked ? 'opacity-0' : ''}`}>push to walk</p>
-      <p style={{ '--above': `${Math.round(above + 14)}px` } as React.CSSProperties} className={`${words} ${left ? 'left-[calc(var(--left)+4px)]' : 'right-[calc(var(--right)+4px)]'} bottom-[calc(var(--bottom)+var(--above))] [@media(max-height:480px)]:bottom-[calc(var(--bottom)+56px)] [@media(max-height:480px)]:left-1/2 [@media(max-height:480px)]:right-auto [@media(max-height:480px)]:-translate-x-1/2 ${looked ? 'opacity-0' : ''}`}>drag elsewhere to look</p>
+      <p data-thumbs className={`${words} bottom-[calc(var(--bottom)+142px)] ${left ? 'right-[calc(var(--right)+4px)]' : 'left-[calc(var(--left)+4px)]'} ${walked ? 'opacity-0' : ''}`}>push to walk</p>
+      <p data-thumbs style={{ '--above': `${Math.round(above + 14)}px` } as React.CSSProperties} className={`${words} ${left ? 'left-[calc(var(--left)+4px)]' : 'right-[calc(var(--right)+4px)]'} bottom-[calc(var(--bottom)+var(--above))] [@media(max-height:480px)]:bottom-[calc(var(--bottom)+56px)] [@media(max-height:480px)]:left-1/2 [@media(max-height:480px)]:right-auto [@media(max-height:480px)]:-translate-x-1/2 ${looked ? 'opacity-0' : ''}`}>drag elsewhere to look</p>
     </>
   )
 }

@@ -53,12 +53,12 @@ export function Emotes({ open, onOpen, onPick, className, style, left = false }:
   return (
     <>
       {open && (
-        <div ref={grid} role="group" aria-label="emotes" onKeyDown={onKeyDown}
-          className={touch ? `absolute bottom-[96px] z-20 grid w-max gap-2 rounded-2xl border border-white/15 bg-[#0f1418]/95 p-2 grid-cols-3 [@media(max-height:480px)]:grid-cols-4 ${left ? 'left-0 [@media(max-height:480px)]:left-[112px]' : 'right-0 [@media(max-height:480px)]:right-[112px]'}`
+        <div ref={grid} role="group" data-emotes aria-label="emotes" onKeyDown={onKeyDown}
+          className={touch ? `absolute bottom-[112px] [@media(max-height:480px)]:bottom-[88px] z-20 grid w-max gap-[8px] rounded-2xl border border-white/15 bg-[#0f1418]/95 p-[8px] grid-cols-3 [@media(max-height:480px)]:grid-cols-4 ${left ? 'left-0 [@media(max-height:480px)]:left-[112px]' : 'right-0 [@media(max-height:480px)]:right-[112px]'}`
             : 'fixed bottom-[calc(var(--bottom)+124px)] left-1/2 z-20 grid w-max -translate-x-1/2 grid-cols-6 gap-x-2 gap-y-4 max-[700px]:grid-cols-4'}>
           {EMOTES.map((emote, i) => (
             <button key={emote} type="button" data-emote={i} autoFocus={i === 0} onClick={() => pick(i)}
-              className={`pointer-events-auto relative touch-manipulation rounded-lg font-semibold transition-colors ${touch ? 'h-[48px] w-[84px] text-[12px] [@media(max-height:480px)]:h-[44px]' : 'h-12 w-21 text-xs'} ${glass} ${focus} ${aimed === i ? 'border-[#ffcf4a]! bg-[#ffcf4a]! text-neutral-950!' : 'hover:bg-black/90'}`}>
+              className={`pointer-events-auto relative touch-manipulation rounded-lg font-semibold transition-colors ${touch ? 'h-[48px] w-[84px] text-[min(0.75rem,14px)] [@media(max-height:700px)]:h-[44px]' : 'h-12 w-21 text-xs [@media(max-height:640px)]:text-[min(0.75rem,14px)]'} ${glass} ${focus} ${aimed === i ? 'border-[#ffcf4a]! bg-[#ffcf4a]! text-neutral-950!' : 'hover:bg-black/90'}`}>
               {emote}
               <Cap id={`emote-${i + 1}` as KeyId} />
             </button>

@@ -13,7 +13,7 @@ import { SELLS } from './looks'
 import { spotsOf } from './read'
 import { fetchCampus } from './safety'
 import { useFrame, type Ticker } from './ticker'
-import { button, focus, IconButton } from './ui'
+import { button, focus, IconButton, ROOMY_PANEL } from './ui'
 
 type MapProps = { world: World; campus: Campus; ticker: Ticker }
 
@@ -150,7 +150,7 @@ export function FlatMap({ file, onClose }: { file?: string; onClose: () => void 
   const spots = useMemo(() => (campus ? directory(campus) : []), [campus])
   return (
     <dialog ref={dialog} aria-label="map of the campus" onClose={onClose} onClick={event => event.target === event.currentTarget && shut(event.currentTarget)}
-      className="m-auto max-h-[86dvh] w-[min(52rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-xl border border-white/15 bg-[#0f1418] p-4 text-sm text-white shadow-2xl backdrop:bg-black/50">
+      className={`${ROOMY_PANEL} m-auto max-h-[86dvh] w-[min(52rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-xl border border-white/15 bg-[#0f1418] p-4 text-sm text-white shadow-2xl backdrop:bg-black/50`}>
       <div className="mb-3 flex items-center justify-between">
         <h2 className="font-semibold">the campus, flat</h2>
         <button type="button" onClick={() => shut(dialog.current)} aria-label="close the map" className={`-m-2 grid size-11 touch-manipulation place-items-center rounded-md text-white/75 hover:text-white ${focus}`}><X size={18} aria-hidden="true" /></button>

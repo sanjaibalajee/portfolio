@@ -359,14 +359,14 @@ export default function Avatar({ world, close }: SheetProps) {
               drag.current = null
             }}
             onPointerCancel={() => (drag.current = null)}
-            className={`relative h-[min(20dvh,13rem)] min-h-28 flex-1 cursor-grab [@media(max-height:480px)]:h-28 [@media(max-height:480px)]:min-h-0 touch-none overflow-hidden rounded-xl bg-gradient-to-b from-[#2c3b46] to-[#18222a] active:cursor-grabbing sm:h-64 ${focus}`}>
+            className={`relative h-[min(20dvh,13rem,304px-6rem)] min-h-28 flex-1 cursor-grab [@media(max-height:480px)]:h-28 [@media(max-height:480px)]:min-h-0 touch-none overflow-hidden rounded-xl bg-gradient-to-b from-[#2c3b46] to-[#18222a] active:cursor-grabbing sm:h-[clamp(160px,352px-6rem,256px)] ${focus}`}>
             <canvas ref={canvas} className={`absolute inset-0 size-full ${flat ? 'hidden' : ''}`} />
             {flat && <Doll avatar={look} className="absolute inset-0 size-full" />}
-            <span className="pointer-events-none absolute bottom-1.5 left-2.5 text-[11px] leading-snug text-white/80">drag to turn<br />tap for a show</span>
+            <span className="pointer-events-none absolute bottom-1.5 left-2.5 text-[min(0.6875rem,13px)] leading-snug text-white/80">drag to turn<br />tap for a show</span>
           </div>
           <div className="flex flex-col gap-2">
-            <button type="button" aria-label="surprise me" title="surprise me" onClick={() => change(surprise(wardrobe), 'spin')} className={`grid w-16 flex-1 place-content-center justify-items-center gap-1 rounded-xl bg-[#ffcf4a] text-[11px] font-semibold leading-none text-neutral-950 hover:bg-[#ffdd80] ${focus}`}><Dices size={20} aria-hidden="true" />surprise</button>
-            <button type="button" aria-label="undo" title="undo" disabled={!wardrobe.past.length} onClick={() => change(undo(wardrobe))} className={`grid w-16 flex-1 place-content-center justify-items-center gap-1 rounded-xl border border-white/30 text-[11px] font-semibold leading-none hover:bg-white/10 disabled:opacity-50 ${focus}`}><Undo2 size={18} aria-hidden="true" />undo</button>
+            <button type="button" aria-label="surprise me" title="surprise me" onClick={() => change(surprise(wardrobe), 'spin')} className={`grid w-[min(4rem,78px)] flex-1 place-content-center justify-items-center gap-1 rounded-xl bg-[#ffcf4a] text-[min(0.6875rem,14px)] font-semibold leading-none text-neutral-950 hover:bg-[#ffdd80] ${focus}`}><Dices size={20} aria-hidden="true" />surprise</button>
+            <button type="button" aria-label="undo" title="undo" disabled={!wardrobe.past.length} onClick={() => change(undo(wardrobe))} className={`grid w-[min(4rem,78px)] flex-1 place-content-center justify-items-center gap-1 rounded-xl border border-white/30 text-[min(0.6875rem,14px)] font-semibold leading-none hover:bg-white/10 disabled:opacity-50 ${focus}`}><Undo2 size={18} aria-hidden="true" />undo</button>
           </div>
         </div>
         <div ref={watchFade} role="tablist" aria-label="what to change" onKeyDown={onTabKey} className={`mt-2 grid grid-cols-6 gap-1 pb-1 sm:grid-cols-4 md:grid-cols-6 [@media(max-height:480px)]:-mx-4 [@media(max-height:480px)]:flex [@media(max-height:480px)]:gap-1.5 [@media(max-height:480px)]:overflow-x-auto [@media(max-height:480px)]:px-4 [@media(max-height:480px)]:[scrollbar-width:none] ${fades}`}>
@@ -374,7 +374,7 @@ export default function Avatar({ world, close }: SheetProps) {
             const picture = tabPicture(name, look)
             return (
               <button key={name} id={`ssn-outfit-${name}`} type="button" role="tab" aria-selected={tab === name} aria-controls="ssn-outfit-panel" tabIndex={tab === name ? 0 : -1} onClick={() => setTab(name)}
-                className={`flex min-w-0 shrink-0 touch-manipulation [@media(max-height:480px)]:w-[3.15rem] flex-col items-center gap-0.5 rounded-lg border pb-1 pt-0.5 text-[11px] leading-tight ${focus} ${tab === name ? 'border-transparent bg-white/15 font-semibold text-white' : 'border-transparent text-white/75 hover:bg-white/10'}`}>
+                className={`flex min-w-0 shrink-0 touch-manipulation [@media(max-height:480px)]:w-[3.15rem] flex-col items-center gap-0.5 rounded-lg border pb-1 pt-0.5 text-[min(0.6875rem,12px)] leading-tight ${focus} ${tab === name ? 'border-transparent bg-white/15 font-semibold text-white' : 'border-transparent text-white/75 hover:bg-white/10'}`}>
                 {name === 'room' ? <Cot className="size-9" /> : <Doll avatar={picture.look} crop={picture.crop} className="size-9" />}
                 {TAB_NAMES[name]}
               </button>
@@ -391,7 +391,7 @@ export default function Avatar({ world, close }: SheetProps) {
               {i => (
                 <>
                   <Doll avatar={lookOf(READY_MADE[i].look)} className="size-full pb-5" />
-                  <span className="absolute inset-x-0 bottom-0 bg-black/55 px-1 py-0.5 text-center text-[11px] leading-tight text-balance">{READY_MADE[i].name}</span>
+                  <span className="absolute inset-x-0 bottom-0 bg-black/55 px-1 py-0.5 text-center text-[min(0.6875rem,14px)] leading-tight text-balance">{READY_MADE[i].name}</span>
                 </>
               )}
             </Grid>

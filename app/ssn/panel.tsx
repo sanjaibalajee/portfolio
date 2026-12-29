@@ -26,7 +26,7 @@ import { bestAt, coffeeOf, stampsOf, companyOf, leadersOf } from './read'
 import { QUALITIES, QUALITY_NAMES, QUALITY_NOTES, SKIES, VIEW_NAMES, VIEW_NOTES, type Quality, type Sky } from './settings'
 import type { Tab } from './tabs'
 import type { Ticker } from './ticker'
-import { button, Choice, focus, Key, Toggle } from './ui'
+import { button, Choice, focus, Key, ROOMY_PANEL, Toggle } from './ui'
 
 /** The help page is only fetched by whoever opens it. */
 const GUIDE = piece(() => import('./guide').then(from => from.Guide))
@@ -93,7 +93,7 @@ function Leaders({ world }: { world: World }) {
                 const mine = score.name === live.me.name
                 return (
                   <li key={i} className={`flex gap-3 border-b border-white/10 py-1.5 ${mine ? 'text-[#ffcf4a]' : ''}`}>
-                    <span className="w-6 text-right opacity-60">{i + 1}</span><span className="flex-1 truncate">{nameOf(score.name)}{mine && ' (you)'}</span><span>{scoreText(board, score.value)}</span>
+                    <span className="min-w-6 text-right opacity-60">{i + 1}</span><span className="flex-1 truncate">{nameOf(score.name)}{mine && ' (you)'}</span><span>{scoreText(board, score.value)}</span>
                   </li>
                 )
               })}
@@ -242,7 +242,7 @@ export function Panel(props: PanelProps) {
   return (
     <dialog ref={dialog} data-key={tab} aria-labelledby="ssn-menu-title" onClose={onClose} onKeyDown={onKeyDown}
       onClick={event => event.target === event.currentTarget && shut(event.currentTarget)}
-      className={`m-auto max-h-[min(86dvh,44rem)] flex-col overflow-hidden rounded-xl border border-white/15 bg-[#0f1418]/95 p-0 text-sm text-white shadow-2xl backdrop:bg-black/35 open:flex max-md:mb-[max(22px,env(safe-area-inset-bottom))] [@media(max-height:480px)]:max-h-[calc(100dvh-44px)] ${tab === 'menu' ? 'w-[min(44rem,calc(100vw-1.5rem))]' : 'w-[min(52rem,calc(100vw-1.5rem))]'}`}>
+      className={`${ROOMY_PANEL} m-auto max-h-[min(86dvh,44rem)] flex-col overflow-hidden rounded-xl border border-white/15 bg-[#0f1418]/95 p-0 text-sm text-white shadow-2xl backdrop:bg-black/35 open:flex max-md:mb-[max(22px,env(safe-area-inset-bottom))] [@media(max-height:480px)]:max-h-[calc(100dvh-44px)] ${tab === 'menu' ? 'w-[min(44rem,calc(100vw-1.5rem))]' : 'w-[min(52rem,calc(100vw-1.5rem))]'}`}>
       <div className="flex min-h-12 shrink-0 items-center gap-1 border-b border-white/15 pl-1 pr-1">
         {tab !== 'menu' && (
           <button type="button" data-back onClick={() => onTab('menu')} aria-label="back to the menu" className={`${CORNERED} min-h-11 shrink-0 touch-manipulation items-center gap-1.5 rounded-md px-2.5 text-white/75 hover:text-white ${focus} -outline-offset-2!`}><ArrowLeft size={16} aria-hidden="true" />menu</button>

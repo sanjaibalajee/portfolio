@@ -2,6 +2,7 @@ import type { World } from '@/lib/ssn-world'
 import { ROOM_ID as COMMON_ROOM, DOOR } from '@/lib/ssn-world/common-room-plan'
 import { DEPART as MY_DOOR, ROOM_ID as MY_ROOM } from '@/lib/ssn-world/dressing-plan'
 import type { Spot } from '@/lib/ssn-world/directory'
+import type { Part } from '@/lib/ssn-world/late'
 import { PLACES, TOWER } from '@/lib/ssn-world/places'
 import type { Place, Point } from '@/lib/ssn-world/types'
 import type { Wayfinder } from '@/lib/ssn-world/wayfinding'
@@ -11,10 +12,15 @@ import { placeOf, runOf, spotsOf } from './read'
 import { circleOf } from './social-read'
 
 /** Somewhere to go: a place by its id, a person, or any spot on the map. */
-export type Target = { label: string } & ({ kind: 'place' | 'room'; id: string } | { kind: 'person'; id: number } | { kind: 'spot'; at: Point; /** What to face there. The clock tower, if nothing nearer. */ look?: Point })
+export type Target = { label: string } & ({ kind: 'place' | 'room'; id: string } | { kind: 'person'; id: number } | { kind: 'spot'; at: Point; /** What to face there. The clock tower, if nothing nearer. */ look?: Point; /** The part of the world that puts something there. */ part?: Part })
 
 export const toSpot = ({ id, label }: Pick<Spot, 'id' | 'label'>): Target => ({ kind: 'place', id, label })
 export const ROOMS: Target[] = [{ kind: 'room', id: MY_ROOM, label: 'my room' }, { kind: 'room', id: COMMON_ROOM, label: 'common room' }]
+
+/** The part of the world each room comes with. */
+export const ROOM_PARTS: Record<string, Part> = { [MY_ROOM]: 'dressing', [COMMON_ROOM]: 'common', library: 'library' }
+/** The part a place comes with. The library is only a door to stand at, so nobody need wait for what is behind it. */
+export const partOf = (to: Target): Part | undefined => (to.kind === 'room' ? ROOM_PARTS[to.id] : to.kind === 'spot' ? to.part : to.kind === 'place' && to.id === 'library' ? 'library' : undefined)
 
 /** The places people ask for, in the order of a first walk round. */
 export const POPULAR: readonly string[] = ['tower', 'gate', 'garden', 'rishabs', 'snowcube', 'vishwas', 'cse', 'mech', 'ece', 'admin', 'library', 'theatre', 'cricket', 'football', 'hostel']

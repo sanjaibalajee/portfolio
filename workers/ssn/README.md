@@ -21,7 +21,7 @@ The logic is in `lib/ssn-live` (`room.ts`, `lobby.ts`, `boards.ts`, and for the 
    - `npx wrangler secret put SSN_CONFESS_KEY --config workers/ssn/wrangler.jsonc`, 16 characters or more. Without it nobody, you included, can take a confession down or put one back.
    - `npx wrangler secret put ADDRESS_SALT --config workers/ssn/wrangler.jsonc`. It is mixed into every address hash, the campuses' as well. Without it anyone who gets hold of a hash can work out the address.
 6. `npm run ssn:worker:deploy`, and note the address it prints.
-7. Set `SSN_LIVE_URL` to that address, with `https://`, where the site is hosted.
+7. The site's own address for it is in `app/ssn/page.tsx`. To use another, set `SSN_LIVE_URL` to it, with `https://`, where the site is hosted. Set to nothing it turns the shared campus off.
 
 Deploying drops every connection. Pages come back by themselves within a few seconds, to the same campus and name.
 
