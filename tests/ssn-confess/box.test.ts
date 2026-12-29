@@ -1,7 +1,7 @@
 /** The box itself, on a clock the test controls. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { A_DAY, ALL_PUSHES, APART, Box, ENOUGH_REPORTS, MOST_SLIPS, PUSHES, readAsk, REPORTS_A_DAY, type Ask, type Knock, type Pinned, type Told } from '../../lib/ssn-live/confessions'
+import { A_DAY, ALL_PUSHES, APART, Box, ENOUGH_REPORTS, MOST_SLIPS, MOST_WAITING, PUSHES, readAsk, REPORTS_A_DAY, type Ask, type Knock, type Pinned, type Told } from '../../lib/ssn-live/confessions'
 import type { ChatMode } from '../../lib/ssn-live/protocol'
 
 const HOUR = 3_600_000
@@ -186,6 +186,26 @@ test('a hidden slip goes after its thirty days like any other', async () => {
   assert.deepEqual(world.box.state.marks, {})
 })
 
+test('no hidden slip goes to make room: when nobody looks after them, no more free text is taken', async () => {
+  const { world, send, told, pin } = setUp()
+  const owner = (method: string, path: string) => send(method, path, '10.0.0.1', undefined, `Bearer ${SECRET}`)
+  const ids: string[] = []
+  for (let i = 0; i < MOST_WAITING; i++) {
+    if (i % 8 === 0) world.now += DAY
+    ids.push((await pin(`10.1.${i >> 8}.${i & 255}`)).slip!.id)
+    for (let k = 0; k < ENOUGH_REPORTS; k++) assert.equal((await send('POST', `/${ids[i]}/report`, `10.${3 + k}.${i >> 8}.${i & 255}`, {})).status, 200)
+  }
+  assert.equal((await pin('10.9.0.1')).why, 'ready-made only')
+  assert.equal((await told()).mode, 'phrases', 'and the page says so before anybody starts writing')
+  assert.equal((await send('POST', '', '10.9.0.2', { first: 0, second: 0, who: [0, 0] })).status, 200)
+  const [made] = (await told()).slips
+  for (let k = 0; k < ENOUGH_REPORTS; k++) await send('POST', `/${made.id}/report`, `10.8.0.${k}`, {})
+  assert.equal(((await owner('GET', '/hidden')).body as { slips: unknown[] }).slips.length, MOST_WAITING + 1)
+  assert.equal((await owner('POST', `/${ids[0]}/restore`)).status, 200, 'the first is still there on day 25')
+  assert.equal((await owner('DELETE', `/${ids[1]}`)).status, 200)
+  assert.equal((await pin('10.9.0.1')).status, 200)
+})
+
 test('one network has only so many reports in a day, whatever else it presses', async () => {
   const { world, send, pin } = setUp()
   const ids: string[] = []
@@ -269,6 +289,30 @@ test('two networks cannot push everything off a full board, and a busy evening s
   assert.deepEqual([late.status, late.why, late.wait! % HOUR], [429, 'full', 0])
   evening.world.now += late.wait!
   assert.equal((await evening.pin('10.4.1.1')).status, 200)
+})
+
+test('midnight gives a crowd no second go at a full board', async () => {
+  const { world, told, pin } = setUp()
+  world.now = Date.UTC(2026, 11, 29, 12)
+  const first = new Set<string>()
+  for (let i = 0; i < MOST_SLIPS; i++) first.add((await pin(`10.1.0.${i}`)).slip!.id)
+  world.now = Date.UTC(2026, 11, 30) - 1000
+  for (let i = 0; i < ALL_PUSHES; i++) assert.equal((await pin(`10.2.0.${i}`)).status, 200)
+  world.now += 2000
+  const left = async () => (await told()).slips.filter(({ id }) => first.has(id)).length
+  for (let i = 0; i < 20; i++) assert.equal((await pin(`10.3.0.${i}`)).why, 'full')
+  assert.equal(await left(), MOST_SLIPS - ALL_PUSHES)
+  world.box = new Box(JSON.parse(JSON.stringify(world.box.state)))
+  assert.equal((await pin('10.3.0.30')).why, 'full', 'nor does a restart')
+  assert.deepEqual(Object.values(world.box.state.pushes).map(day => Object.entries(day)), [[['', ALL_PUSHES]]], 'and of the networks nothing is kept')
+  // It comes back a little at a time.
+  world.now += 12 * HOUR
+  let more = 0
+  while ((await pin(`10.4.0.${more}`)).status === 200) more++
+  assert.ok(more > 15 && more <= ALL_PUSHES / 2 + 1, `${more} by noon`)
+  world.now += 2 * DAY
+  await told()
+  assert.deepEqual(world.box.state.pushes, {})
 })
 
 test('reactions count up', async () => {

@@ -231,7 +231,7 @@ export class Room {
     this.jukebox.settle(now)
     // Whatever they typed for a name comes in a message of its own: an address is no place for one.
     this.credit(key, name + 1, '')
-    this.tell(person, encodeJukebox(this.jukebox.state))
+    this.tell(person, encodeJukebox(this.songViews()))
     this.tell(person, encodeGames(this.gameViews()))
     for (const [key, bytes] of Object.entries(this.shelf)) if (Number(key) >= COMMON_SHELVES) this.tell(person, encodeShelved(Number(key), 0, bytes))
     this.host.keep(person)
@@ -354,7 +354,7 @@ export class Room {
     if (news || (this.people.size > 1 && arrived.length + changed.length + moved.length > 0)) {
       this.tellAll(encodeTick({ now, online: this.online(), left, arrived, changed, moved }))
     }
-    if (this.songsChanged) this.tellAll(encodeJukebox(this.jukebox.state))
+    if (this.songsChanged) this.tellAll(encodeJukebox(this.songViews()))
     if (this.gamesChanged) this.tellAll(encodeGames(this.gameViews()))
     this.songsChanged = this.gamesChanged = false
     this.dropDeaf()
@@ -573,6 +573,12 @@ export class Room {
     this.gamesChanged = true
     this.host.remember()
     this.stir()
+  }
+
+  private songViews() {
+    const signed = <T extends { key?: string }>(song: T) => (song.key ? { ...song, ref: mix(song.key, this.salt) } : song)
+    const { playing, queue, ...rest } = this.jukebox.state
+    return { ...rest, playing: playing && signed(playing), queue: queue.map(signed) }
   }
 
   private gameViews() {

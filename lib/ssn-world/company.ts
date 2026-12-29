@@ -49,9 +49,12 @@ export type Company = System & {
   /** By Person.ref, which never passes to anybody else. */
   mute: (person: { ref?: number; name: string }) => void
   readonly muted: readonly string[]
-  report: (line: Line) => void
+  report: (line: Line) => Sent
   /** For the name they typed, whether or not they have said anything. */
-  reportName: (person: { ref: number; name: string }) => void
+  reportName: (person: { ref: number; name: string }) => Sent
+  /** Whoever is muted but whose report never went out, by Person.ref. */
+  readonly unsent: readonly { ref: number; name: string }[]
+  reportAgain: (ref: number) => void
   say: (text: string, reach: Line['reach']) => Sent
   /** Lets something in the world talk: a bubble at a place, with no name and nobody behind it. */
   speak: (key: number, text: string, at: THREE.Vector3) => void
@@ -111,6 +114,7 @@ export function createCompany(stage: Stage, live?: { social?: Social }): Company
   const ahead = new THREE.Vector3()
 
   let unread = 0
+  let unsent: { ref: number; name: string; send: () => Sent }[] = []
   let closed = recall('closed', false, (value): value is boolean => typeof value === 'boolean')
   if (closed) social.setClosed(true)
   let me = 0
@@ -125,7 +129,12 @@ export function createCompany(stage: Stage, live?: { social?: Social }): Company
   const people = () => {
     const all = social.people()
     me = all.find(person => person.me)?.id ?? 0
-    if (speeches.size) for (const { ref, id } of all) if (speeches.has(ref)) speeches.get(ref)!.id = id
+    // Whoever has left takes their words along: the number they were drawn under may be somebody else's next.
+    for (const speech of speeches.values()) if (speech.key > 0) {
+      const speaker = all.find(person => person.ref === speech.key)
+      if (speaker) speech.id = speaker.id
+      else speeches.delete(speech.key)
+    }
     // Still the same friend, under another number.
     if (chase.id !== null) chase.id = all.find(person => person.ref === chase.ref)?.id ?? chase.id
     return all
@@ -139,6 +148,18 @@ export function createCompany(stage: Stage, live?: { social?: Social }): Company
   const note = (text: string, tone: 'good' | 'bad' | 'plain' = 'plain') => {
     bus.emit('say', { text, tone })
     return text
+  }
+  /** Mutes them either way, and never says that a report went out when it didn't. */
+  const accuse = (ref: number, name: string, send: () => Sent, done: string) => {
+    forget(ref)
+    const sent = send()
+    unsent = unsent.filter(one => one.ref !== ref)
+    if (sent === 'too fast' || sent === 'alone') unsent.push({ ref, name, send: () => accuse(ref, name, send, done) })
+    note(sent === 'sent' ? done
+      : sent === 'too fast' ? `${name} is muted for you, but not reported yet. that was many reports at once, so send it again in a moment`
+      : sent === 'alone' ? `${name} is muted for you, but the report didn't get out. send it again in a moment`
+      : `nothing left to report. ${name} has gone, or has dropped that name`, sent === 'sent' ? 'plain' : 'bad')
+    return sent
   }
   /** The smooth place someone is drawn at, or failing that the last one heard. */
   const at = (person: Person): { x: number; z: number; yaw: number } | null => {
@@ -472,14 +493,16 @@ export function createCompany(stage: Stage, live?: { social?: Social }): Company
       return social.muted()
     },
     report(line) {
-      if (line.ref !== undefined) forget(line.ref)
-      social.report(line)
-      note(`${line.name} is reported, and muted for you`)
+      return line.ref === undefined ? 'not allowed' : accuse(line.ref, line.name, () => social.report(line), `${line.name} is reported, and muted for you`)
     },
     reportName({ ref, name }) {
-      forget(ref)
-      social.reportName(ref)
-      note(`${name} is reported for that name, and muted for you`)
+      return accuse(ref, name, () => social.reportName(ref), `${name} is reported for that name, and muted for you`)
+    },
+    get unsent() {
+      return unsent
+    },
+    reportAgain(ref) {
+      unsent.find(one => one.ref === ref)?.send()
     },
     say(text, reach) {
       return social.say(text, reach)
@@ -512,6 +535,7 @@ export function createCompany(stage: Stage, live?: { social?: Social }): Company
           speeches.clear()
           stopFollowing()
           unread = 0
+          unsent = []
         }
         campusCode = code
       }

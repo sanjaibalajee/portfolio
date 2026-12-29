@@ -38,16 +38,21 @@ Deploy the worker together with the site. The site and the worker must share the
 
 ## Confessions
 
-- `SSN_CONFESS` decides, not `SSN_CHAT`. `on` takes 120 characters through the chat's filter and a few checks more: roll numbers, number plates, handles, and any alphabet but English, Tamil and Hindi, which are all the filter can read. It can't recognise a name, a true story about somebody, or an insult it hasn't met, so look at the board now and then.
+- `SSN_CONFESS` decides, not `SSN_CHAT`. `on` takes 120 characters through the chat's filter and a few checks more: roll numbers, number plates, handles, and any alphabet but English, Tamil and Hindi, which are all the filter can read. It can't recognise a true story about somebody, or an insult it hasn't met, so look at the board now and then.
+- A threat in the first person is refused whoever it is against (`threats.ts`, and the chat has it too). After `i will hurt` anything counts as a person unless it is a known thing, so an odd harmless line is turned away now and then: add its word to the list there. What still gets through:
+  - threats that aren't in the first person or only hint: `ravi will pay for this`, `somebody should teach ravi a lesson`, `ravi won't reach home tonight`, `i will finish ravi`;
+  - verbs and spellings it hasn't met, and a name that is also a thing on the list, such as King after `i will kill`;
+  - `i will beat ravi` with nothing after it, as that is also what one says before a game, and `i will kill ravi at carrom`;
+  - Tamil and Hindi beyond the common ways of saying hit, kick, stab, burn, cut and kill, with the person named first and marked (`ravi ya adippen`, `ravi ko maarunga`), and any other language typed in Latin letters.
 - There is one board for every campus, private ones included, and the form says so. Nothing is held back for you to approve first.
 - The board starts empty. With `phrases`, or when somebody is stuck, there are ready-made halves in `confession-words.ts`.
 - What is typed by somebody who may be thinking of hurting themselves gets a kind word and a number to call. It is neither sent nor kept.
 - Limits go by network: an IPv4 address, or the first 64 bits of an IPv6 one. Each may confess once in three minutes, 40 times a day, and report ten slips a day. Somebody who rents a large block of IPv6 addresses still counts as many.
-- A full board drops its oldest slip for every new one. One network may push off ten that way in a day, and everybody together 40, so that nobody can sweep it clean. Until the board is full none of this applies, so a busy evening on a new board has room for 100.
+- A full board drops its oldest slip for every new one. One network may push off ten that way in a day, and everybody together 40, so that nobody can sweep it clean. What was used up comes back bit by bit through the next day (UTC), and not at midnight. Until the board is full none of this applies, so a busy evening on a new board has room for 100.
 - Each reaction counts once for each network, so a hostel behind one address is one `same`.
-- Reports from three networks hide a slip from everybody. It is kept aside until you have looked at it or its 30 days are over, and the same words can't be pinned again meanwhile.
-- What is written down: the slips with the day they went up; how many times each network confessed or reported that day, under a hash that changes daily and is dropped at midnight or, for whoever did a lot, by the end of the next day; and for each reaction and report four letters of a hash that is different for every slip and button. No time of day, and nothing in the order it happened but the slips themselves. When a connection last confessed is only in memory, so a restart forgives the three minutes. If only one network wrote on some day, that day's one hash can only be its.
-- Any copy of the worker may repeat what was up for two seconds after a slip is gone. Pages already open show it until they next ask.
+- Reports from three networks hide a slip from everybody. It is kept aside until you have looked at it or its 30 days are over, however many are waiting, and the same words can't be pinned again meanwhile. Once 200 are waiting the board takes ready-made halves only, as nobody seems to be looking after it, until you have put back or removed enough of them.
+- What is written down: the slips with the day they went up; how many times each network confessed or reported that day, under a hash that changes daily and is dropped at midnight or, for whoever did a lot, by the end of the next day; how many slips were pushed off that day in all, with no hash; and for each reaction and report four letters of a hash that is different for every slip and button. No time of day, and nothing in the order it happened but the slips themselves. When a connection last confessed is only in memory, so a restart forgives the three minutes. If only one network wrote on some day, that day's one hash can only be its.
+- Any copy of the worker may repeat what was up for two seconds after a slip is gone, counted from when it asked, and an answer that takes longer to come is not used. Pages already open show it until they next ask.
 
 ### Looking after the board
 

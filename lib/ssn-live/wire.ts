@@ -482,9 +482,10 @@ export function encodeShelved(key: number, who: number, note: Uint8Array) {
   return bytes
 }
 
-const SONG_SIZE = 11
+const SONGS_AT = 43
+const SONG_SIZE = 15
 export function encodeJukebox({ playing, rest, queue, skips, skipsNeeded }: JukeboxView) {
-  const bytes = new Uint8Array(39 + queue.length * SONG_SIZE)
+  const bytes = new Uint8Array(SONGS_AT + queue.length * SONG_SIZE)
   const view = viewOf(bytes)
   view.setUint8(0, JUKEBOX)
   view.setFloat64(1, playing?.track ?? 0)
@@ -495,10 +496,13 @@ export function encodeJukebox({ playing, rest, queue, skips, skipsNeeded }: Juke
   view.setUint8(35, skips)
   view.setUint8(36, skipsNeeded)
   view.setUint16(37, queue.length)
-  queue.forEach(({ track, by, votes }, i) => {
-    view.setFloat64(39 + i * SONG_SIZE, track)
-    view.setUint16(47 + i * SONG_SIZE, by)
-    view.setUint8(49 + i * SONG_SIZE, votes)
+  view.setUint32(39, playing?.ref ?? 0)
+  queue.forEach(({ track, by, ref, votes }, i) => {
+    const at = SONGS_AT + i * SONG_SIZE
+    view.setFloat64(at, track)
+    view.setUint16(at + 8, by)
+    view.setUint8(at + 10, votes)
+    view.setUint32(at + 11, ref ?? 0)
   })
   return join(bytes, packNames([playing, ...queue].map(song => song?.called ?? '')))
 }
@@ -532,6 +536,7 @@ export function encodeGames(games: GameView[]) {
 
 /** Left out when there is none. */
 const named = (called: string | undefined) => (called ? { called } : {})
+const signed = (ref: number) => (ref ? { ref } : {})
 
 function readGames(view: DataView): GameView[] {
   const games: GameView[] = []
@@ -557,14 +562,14 @@ function readGames(view: DataView): GameView[] {
 function readJukebox(view: DataView): JukeboxView {
   const track = view.getFloat64(1)
   const size = view.getUint16(37)
-  const { names: [first, ...names] } = unpackNames(view.buffer, 39 + size * SONG_SIZE, 1 + size)
+  const { names: [first, ...names] } = unpackNames(view.buffer, SONGS_AT + size * SONG_SIZE, 1 + size)
   return {
-    playing: track ? { track, by: view.getUint16(9), ...named(first), startedAt: view.getFloat64(11) } : null,
+    playing: track ? { track, by: view.getUint16(9), ...signed(view.getUint32(39)), ...named(first), startedAt: view.getFloat64(11) } : null,
     rest: { at: view.getFloat64(19), index: view.getFloat64(27) },
     skips: view.getUint8(35),
     skipsNeeded: view.getUint8(36),
-    queue: Array.from({ length: size }, (_, i) => ({
-      track: view.getFloat64(39 + i * SONG_SIZE), by: view.getUint16(47 + i * SONG_SIZE), ...named(names[i]), votes: view.getUint8(49 + i * SONG_SIZE),
+    queue: Array.from({ length: size }, (_, i) => SONGS_AT + i * SONG_SIZE).map((at, i) => ({
+      track: view.getFloat64(at), by: view.getUint16(at + 8), ...signed(view.getUint32(at + 11)), ...named(names[i]), votes: view.getUint8(at + 10),
     })),
   }
 }

@@ -50,6 +50,11 @@ test('nobody poses as staff, as the page or as nobody', () => {
   all(null, ['Modi', 'Badminton', 'Amod', 'Hodge', 'Youssef', 'Stafford', 'Sysha'])
 })
 
+test('nor with the title run together, and real names with a title inside them are left alone', () => {
+  all('staff', ['HostelWarden', 'HostelAdmin', 'DeputyRegistrar', 'StudentSupport', 'hostelwarden', 'hosteladmin', 'deputyregistrar', 'studentsupport', 'HOSTELWARDEN', 'H0stelW4rden', 'HostelWarden2', 'MessWarden', 'CollegeAdmin', 'csehod', 'ViceChancellor', 'DeputyDean', 'AdminOffice', 'WardenSir', 'RaviAdmin', 'HostelWarden Ravi'])
+  all(null, ['Dean', 'Dean Thomas', 'DeanThomas', 'James Dean', 'Deanna', 'Wardah', 'Edward Enoch', 'EdwardEnoch', 'Hayward Ena', 'Padmini', 'Badminton', 'Pramod', 'Mahmood', 'Messi', 'Steward', 'RaviKumar', 'Supporto', 'Vardaan', 'Student', 'Mech Ravi'])
+})
+
 test('nobody is taken for somebody else', () => {
   assert.equal(likeness('Ravi'), likeness('r.a-v i'))
   assert.equal(likeness('Bill'), likeness('bi11'))

@@ -1,7 +1,7 @@
 /** Shared by the browser, the local server and the Cloudflare worker. No imports, no DOM. */
 
 /** Goes up whenever the bytes in wire.ts change. A page and a server that disagree leave each other alone. */
-export const VERSION = 5
+export const VERSION = 6
 
 /** Emotes are indexes into this list; there is room for 15 in wire.ts. The only free text anywhere is chat and the names people type, and that goes through manners.ts. */
 export const EMOTES = ['wave', 'dance', 'sit', 'clap', 'point', 'cry', 'laugh', 'facepalm', 'high five', 'sleep', 'shuffle', 'kuthu'] as const

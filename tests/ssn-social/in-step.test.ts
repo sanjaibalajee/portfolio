@@ -163,6 +163,47 @@ test('two moves at once, before the pages know of each other', () => {
   agree(1)
 })
 
+test('muting whoever sits opposite costs neither of them a move', () => {
+  const { a, b, white, black, pass, agree } = atChess()
+  assert.ok(white.move(E2, E4))
+  pass(1200)
+  a.social.mute(b.person!.ref)
+  assert.deepEqual(a.social.people().find(({ ref }) => ref === b.person!.ref)?.at, { x: 0, z: 0 }, 'they are out of sight')
+  assert.ok(white.opponent, 'and still in their seat')
+  assert.ok(black.move(E7, E5))
+  pass(SOON)
+  agree(2)
+  assert.ok(white.move(D2, D4))
+  pass(SOON)
+  agree(3)
+  // Getting up still counts as getting up.
+  b.spot = CORNER
+  pass(500)
+  assert.equal(white.opponent, null)
+  open?.done()
+
+  const place = (open = openRoom())
+  const seats = CARROM_SEATS.slice(0, 2).map((seat, i) => place.join(`c${i}`, seat))
+  place.pass(400)
+  const racks = seats.map(page => {
+    const rack = new CarromTable(page.desk)
+    page.tables.push(rack)
+    return rack
+  })
+  racks.forEach((rack, i) => rack.sit(i as 0 | 1))
+  place.pass(2000)
+  assert.ok(racks[0].shoot())
+  place.pass(6500)
+  const next = racks[0].myTurn ? 0 : 1
+  seats[1 - next].social.mute(seats[next].person!.ref)
+  assert.ok(racks[next].shoot())
+  place.pass(6500)
+  for (const { rack } of racks) {
+    assert.equal(rack.shot, 2)
+    assert.deepEqual([...packRack(rack)], [...place.room.memory().shelf[SHELF.carrom]])
+  }
+})
+
 test('two hands on the light switch', () => {
   const place = (open = openRoom())
   const pages = [place.join('a', CORNER), place.join('b', { x: -178, z: 176 }), place.join('c', { x: -177, z: 176 })]

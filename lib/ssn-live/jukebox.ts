@@ -14,9 +14,9 @@ const SKIPPERS_KEPT = 64
 export const NOBODY = 0
 
 /** `called` is the name they typed, if they did: they may have left by the time it plays. */
-export type Song = { track: number; by: number; called?: string; votes: number; /** Server only: who asked and who voted. */ key?: string; voters?: string[] }
-export type Playing = { track: number; by: number; called?: string; startedAt: number; /** Server only. */ key?: string }
-const named = ({ called, key }: { called?: string; key?: string }) => ({ ...(called && { called }), ...(key && { key }) })
+export type Song = { track: number; by: number; /** Whose it is, as in Arrival. `by` can pass to somebody else. Only on its way to a page. */ ref?: number; called?: string; votes: number; /** Server only: who asked and who voted. */ key?: string; voters?: string[] }
+export type Playing = { track: number; by: number; ref?: number; called?: string; startedAt: number; /** Server only. */ key?: string }
+const named = ({ ref, called, key }: { ref?: number; called?: string; key?: string }) => ({ ...(ref && { ref }), ...(called && { called }), ...(key && { key }) })
 export type JukeboxState = {
   playing: Playing | null
   /** When the setlist took over again, and from which song. */

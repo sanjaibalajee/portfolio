@@ -103,15 +103,18 @@ export function createCommonRoom(stage: Stage, company: Company): CommonRoom {
 
   // Seats and who is in them
 
+  /** Where the people you have muted are. They aren't drawn, but they have their seats. */
+  let unseen: { x: number; z: number }[] = []
   const personOn = ({ x, z }: { x: number; z: number }) => {
     if (Math.hypot(player.position.x - x, player.position.z - z) < 0.45) return true
     for (const { position } of stage.remotes.values()) if (Math.hypot(position.x - x, position.z - z) < 0.55) return true
-    return false
+    return unseen.some(spot => Math.hypot(spot.x - x, spot.z - z) < 0.55)
   }
   /** Everyone finds the best place that no person wants, in order of importance. */
   const settle = () => {
     // With real people about, the ones who only sit there go home.
     const guests = stage.remotes.size
+    unseen = social.people().flatMap(({ where, stands }) => (stands && where === 'common room' ? [stands] : []))
     const wanted = Math.max(2, (stage.air.hour < 6 ? 3 : bodies.length) - Math.max(0, guests - 2))
     const used = new Set<Post>()
     const spots: Post[] = []

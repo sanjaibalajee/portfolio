@@ -26,15 +26,22 @@ export const likeness = (name: string) => similar(Array.from(plain(name), sign =
 const likenesses = (name: string) => [likeness(name), similar(plain(name).replace(/[0-9]/g, ''))]
 
 const any = (words: string) => words.split(' ').map(word => (word.length > 4 ? dragged(likeness(word)) : likeness(word))).join('|')
-const STAFF = any('ssn ssnce admin sysadmin administrator moderator mod staff principal warden hod registrar chairman security official system server owner webmaster support helpdesk developer superuser அட்மின் எட்மின் நிர்வாகி முதல்வர் एडमिन प्रशासक प्रिंसिपल प्रधानाचार्य')
-const BESIDE = any('the ssn real official campus college site game team chief head vice super your im iam mr ms')
+const STAFF = any('ssn ssnce admin sysadmin administrator moderator mod staff principal warden hod registrar chancellor chairman security official system server owner webmaster support helpdesk developer superuser அட்மின் எட்மின் நிர்வாகி முதல்வர் एडमिन प्रशासक प्रिंसिपल प्रधानाचार्य')
+/** What a college puts in front of a job, or after it. */
+const COLLEGE = any('hostel mess student students deputy vice asst assistant associate joint chief head campus college dept department academic exam exams sports library lab transport placement admissions office block boys girls ladies cse ece eee mech civil it bme chem')
+const BESIDE = any('the real official site website game chat online team night day main senior junior super your im iam mr mrs ms sir madam maam desk ssn')
 const ONE_OF_THEM = new RegExp(`^(?:${STAFF})s?$`, 'u')
-const ALL_TOGETHER = new RegExp(`^(?:(?:${BESIDE})*(?:${STAFF})(?:s|${BESIDE})*$|${any('admin moderator principal official ssn')})`, 'u')
+/** hosteladmin, and with nothing but a job at the end messwarden: no real name ends in one of those, though some do in admin and mod. A dean is only one with more of the title, as it is a first name as well. */
+const JOINED = new RegExp(`^(?:(?:${BESIDE}|${COLLEGE})*(?:${STAFF})(?:s|${BESIDE}|${COLLEGE})*|.*(?:${any('warden registrar chancellor chairman moderator administrator principal sysadmin webmaster helpdesk superuser')})s?|(?:${COLLEGE})+${likeness('dean')})$`, 'u')
+const BEGINS = new RegExp(`^(?:${any('admin moderator principal official ssn')})`, 'u')
 /** What the page itself calls people. */
 const NOT_A_NAME = new RegExp(`^(?:${any('you yourself me myself us everyone everybody nobody noone someone somebody anyone anybody unknown anonymous null undefined bot muted deleted')})$`, 'u')
 
+/** Ravi, Kumar and RaviKumar's two halves. */
+const wordsOf = (name: string) => [...name.split(/[ .'-]+/), ...name.split(/[ .'-]+|(?<=\p{Ll}[0-9]*)(?=\p{Lu})/u)]
+
 const isStaff = (name: string) =>
-  likenesses(name).some(all => ALL_TOGETHER.test(all) || NOT_A_NAME.test(all)) || name.split(/[ .'-]+/).some(word => likenesses(word).some(one => ONE_OF_THEM.test(one)))
+  likenesses(name).some(all => JOINED.test(all) || BEGINS.test(all) || NOT_A_NAME.test(all)) || wordsOf(name).some(word => likenesses(word).some(one => ONE_OF_THEM.test(one) || JOINED.test(one)))
 
 /** What they may be called, or '' and why not. Nothing typed is not a flaw: they go by the made-up name. */
 export function readCalled(text: string): { called: string; flaw: Flaw | null } {

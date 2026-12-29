@@ -115,7 +115,10 @@ export function createCompany(link: Link) {
   const myName = () => shownName(link.name(), link.called())
   const nameOfId = (id: number, called?: string) => (id === NOBODY ? '' : shownName(id - 1, called))
   /** Songs asked for alone are ours whatever we are called by now. */
-  const askedBy = ({ by, called, key }: { by: number; called?: string; key?: string }) => (key === ME ? myName() : nameOfId(by, called))
+  const isOurs = ({ ref, key }: { ref?: number; key?: string }) => key === ME || (!!ref && ref === ownRef)
+  /** The number may have come to us from somebody who has gone, and their songs didn't come with it. */
+  const askedBy = (song: { by: number; ref?: number; called?: string; key?: string }) =>
+    (song.key === ME ? myName() : song.by === myId() && !song.called && !isOurs(song) ? 'someone who left' : nameOfId(song.by, song.called))
   const avatarOf = (look: number) => {
     const known = looks.get(look)
     if (known) return known
@@ -128,7 +131,7 @@ export function createCompany(link: Link) {
 
   const personOf = ({ id, called, ref, look, where, closed, at }: Member): Person => ({
     id, ref, name: nameOfId(id, called), typed: called !== '', avatar: avatarOf(look), where: PLACES_TO_BE[where], me: false, closed,
-    at: at && where !== MY_ROOM && !muted.has(ref) ? { x: at.x, z: at.z } : { ...NOWHERE },
+    ...(!at || where === MY_ROOM ? { at: { ...NOWHERE } } : muted.has(ref) ? { at: { ...NOWHERE }, stands: { x: at.x, z: at.z } } : { at: { x: at.x, z: at.z } }),
   })
   const myself = (): Person => {
     const { x, z } = link.position()
@@ -169,6 +172,12 @@ export function createCompany(link: Link) {
     muted.set(ref, name)
     lines = lines.filter(line => line.ref !== ref)
     peopleChanged.tell()
+  }
+
+  const sendReport = (bytes: Uint8Array<ArrayBuffer>): Sent => {
+    if (!link.together()) return 'alone'
+    if (!mayI('report', 0.09, 5)) return 'too fast'
+    return link.send(bytes) === false ? 'alone' : 'sent'
   }
 
   const addLine = (line: Line) => {
@@ -268,15 +277,15 @@ export function createCompany(link: Link) {
     isMuted: ref => ref !== undefined && muted.has(ref),
     muted: () => [...muted].map(([ref, name]) => nameFor(ref) ?? name),
     report(line) {
-      if (line.mine || line.id < 1) return
-      if (link.together() && mayI('report', 0.09, 5)) link.send(encodeReport(line.id))
-      if (line.ref !== undefined) hide(line.ref, line.name)
+      if (line.mine || line.id < 1) return 'not allowed'
+      if (line.ref !== undefined) hide(line.ref, nameFor(line.ref) ?? line.name)
+      return sendReport(encodeReport(line.id))
     },
     reportName(ref) {
       const member = members().find(one => one.ref === ref)
-      if (!member?.called) return
-      if (mayI('report', 0.09, 5)) link.send(encodeAccuse(ref))
-      hide(ref, member.called)
+      if (member) hide(ref, nameOfId(member.id, member.called))
+      if (!member?.called) return 'not allowed'
+      return sendReport(encodeAccuse(ref))
     },
 
     jukebox() {
@@ -285,8 +294,8 @@ export function createCompany(link: Link) {
       return {
         playing: playing && { track: playing.track, by: askedBy(playing), startedAt: playing.startedAt }, skips, skipsNeeded,
         queue: queue.map(song => {
-          const { track, by, votes, key } = song
-          const mine = key === ME || by === myId()
+          const { track, votes } = song
+          const mine = isOurs(song)
           return { track, by: askedBy(song), votes, mine, voted: mine || voted.has(track) }
         }),
       }

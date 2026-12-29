@@ -140,6 +140,77 @@ test('muting hides their words, their distance and the way to them', async () =>
   company.dispose?.()
 })
 
+test('a report that never went out says so, and can be sent again', async () => {
+  const { company, me, other, said, stage } = await meet()
+  const { default: People } = await import('../../app/ssn/social')
+  const show = () => renderToStaticMarkup(h(People, { world: { stage, company } as unknown as World, social: company.social, close() {}, open() {} }))
+  const answers: ('sent' | 'too fast' | 'alone')[] = ['too fast', 'alone', 'sent', 'too fast', 'sent']
+  const asked: unknown[] = []
+  me.report = line => {
+    me.mute(line.ref!)
+    asked.push(line.id)
+    return answers.shift()!
+  }
+  me.reportName = ref => {
+    asked.push(ref)
+    return answers.shift()!
+  }
+  other.say('something nasty', 'all')
+  const [line] = me.lines()
+  assert.equal(company.report(line), 'too fast')
+  assert.ok(me.isMuted(2000), 'muted all the same')
+  assert.match(said.at(-1)!, /muted for you, but not reported yet/)
+  assert.ok(show().includes('send the report about brave auto again'))
+  company.reportAgain(2000)
+  assert.match(said.at(-1)!, /didn't get out/)
+  assert.deepEqual(company.unsent.map(({ name }) => name), ['brave auto'])
+  company.reportAgain(2000)
+  assert.equal(said.at(-1), 'brave auto is reported, and muted for you')
+  assert.ok(!show().includes('send the report'))
+  company.reportName({ ref: 2000, name: 'brave auto' })
+  assert.equal(company.unsent.length, 1)
+  company.reportAgain(2000)
+  assert.equal(said.at(-1), 'brave auto is reported for that name, and muted for you')
+  assert.deepEqual(asked, [line.id, line.id, line.id, 2000, 2000])
+  company.dispose?.()
+})
+
+test('words go when whoever said them goes, and never float over the next one with that name', async () => {
+  const { createCompany } = await import('../../lib/ssn-world/company')
+  const campus = pretendCampus()
+  const [me, first] = [campus.join(1, 'sleepy samosa'), campus.join(2, 'brave auto')]
+  const { stage } = pretendStage()
+  let changed = () => {}
+  me.onPeople = listener => ((changed = listener), () => {})
+  const company = createCompany(stage, { social: me })
+  const at = (time: number) => {
+    stage.time = time
+    company.update(1 / 30)
+    return company.bubbles.map(({ key, text }) => [key, text])
+  }
+  stage.remotes.set(2, remote(2, 'brave auto', 0, -12))
+  first.say('hi', 'all')
+  assert.deepEqual(at(0.4), [[2000, 'hi']])
+  first.leave()
+  stage.remotes.delete(2)
+  changed()
+  assert.deepEqual(at(0.7), [])
+  const second = campus.join(2, 'priya')
+  second.person.ref = 9001
+  stage.remotes.set(2, remote(2, 'priya', 2, -12))
+  changed()
+  assert.deepEqual(at(1), [])
+  // Both at once, as when one leaves and the next arrives in the same message.
+  first.say('hello', 'all')
+  second.person.ref = 2000
+  changed()
+  assert.deepEqual(at(1.4), [[2000, 'hello']])
+  second.person.ref = 9002
+  changed()
+  assert.deepEqual(at(1.6), [])
+  company.dispose?.()
+})
+
 test('the panel makes sense alone, without a server, and with chat cut back or off', async () => {
   const { createCompany } = await import('../../lib/ssn-world/company')
   const { default: People } = await import('../../app/ssn/social')

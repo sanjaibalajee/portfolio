@@ -35,3 +35,26 @@ test('no tumbler is offered before it is drawn', () => {
     assert.ok(last)
   }
 })
+
+test('nor while everything it came with is still hidden', () => {
+  const { stage } = bareStage()
+  const offered: string[] = []
+  const said: string[] = []
+  const wings = new THREE.Group()
+  wings.visible = false
+  Object.assign(stage, { scene: wings, offer: ({ text }: { text: string }) => offered.push(text) })
+  stage.bus.on('say', ({ text }) => void said.push(text))
+  const coffee = brewCoffee(stage, [], () => {})
+  const spot = coffee.spots[COFFEES.findIndex(({ id }) => id === 'tower')]
+  stage.camera.position.copy(spot)
+  stage.player.enabled = true
+  for (let frame = 0; frame < 10; frame++) {
+    stage.player.position.copy(spot)
+    coffee.update()
+  }
+  assert.deepEqual([offered, said], [[], []])
+  // Its shaders are ready, and it moves into the scene itself.
+  new THREE.Scene().add(...wings.children)
+  coffee.update()
+  assert.deepEqual([offered.length, said.length], [1, 1])
+})

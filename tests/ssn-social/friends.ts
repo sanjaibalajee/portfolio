@@ -30,7 +30,7 @@ export function pretendCampus() {
         return 'sent'
       },
       lines: () => lines, onLine: listener => (seat.heard.add(listener), () => void seat.heard.delete(listener)),
-      mute: ref => void muted.set(ref, [...seats.values()].find(({ person }) => person.ref === ref)?.person.name ?? ''), isMuted: ref => ref !== undefined && muted.has(ref), muted: () => [...muted.values()], report() {}, reportName() {}, jukebox: () => ({ playing: null, queue: [], skips: 0, skipsNeeded: 1 }), onJukebox: none,
+      mute: ref => void muted.set(ref, [...seats.values()].find(({ person }) => person.ref === ref)?.person.name ?? ''), isMuted: ref => ref !== undefined && muted.has(ref), muted: () => [...muted.values()], report: () => 'sent', reportName: () => 'sent', jukebox: () => ({ playing: null, queue: [], skips: 0, skipsNeeded: 1 }), onJukebox: none,
       addSong: () => 'sent', voteSong: () => 'sent', voteSkip: () => 'sent', removeSong: () => 'sent', setListening() {},
       party: () => ({ code: '', link: '', private: false }), startParty: async () => '', leaveParty() {},
       nudge: () => 'sent', onNudge: none,
