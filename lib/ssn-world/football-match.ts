@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { InSteps } from './bit-by-bit'
 import { createClock, FOOTBALL, set, vec, type Ball } from './ball'
 import { footballField, fromField, toField } from './fields'
 import { createBrush, createFrame, createPose, drawFigure, SKINS, stand, TINTS, upright, type Outfit } from './figures'
@@ -43,7 +44,7 @@ const KEEPER: Outfit = { shirt: TINTS.orange, legs: TINTS.orange, shorts: TINTS.
 /** Where people sit to watch, out past the running track on the stand's side. */
 const SEATS: Point[] = [[1, -38], [1, -36.6], [2, -35], [0, -27], [1, -25.4], [1, -20], [2, -18.6], [0, -17], [1, 18], [0, 19.6], [2, 27], [1, 28.5]]
 
-export function createFootballMatch({ stage, input, gaze, lamps, best, record }: Tools): Game {
+export function* createFootballMatch({ stage, input, gaze, lamps, best, record }: Tools): InSteps<Game> {
   const { player, bus, camera, still } = stage
   const field = footballField(stage.campus)
   if (!field) return { current: null, update() {}, leave() {}, press: () => false, release() {} }
@@ -53,13 +54,17 @@ export function createFootballMatch({ stage, input, gaze, lamps, best, record }:
 
   const group = pitchGroup(stage, field)
   const nets = createNets(goals, group)
+  yield
   const drawn = [0, 1].map(() => createBallMesh('football', FOOTBALL.radius, group, light))
+  yield
   const brush = createBrush(group, light, 60)
+  yield
   const kit = assembly()
-  footballFixtures(field, kit, group, light)
+  yield* footballFixtures(field, kit, group, light)
   const [outX, outZ] = [field.across + 17, field.along * 0.62]
-  const lights = createFloodlights([[outX, -outZ], [outX, outZ], [-outX, outZ], [-outX, -outZ]], 14, 105, field, kit, lamps.football, light, group)
+  const lights = yield* createFloodlights([[outX, -outZ], [outX, outZ], [-outX, outZ], [-outX, -outZ]], 14, 105, field, kit, lamps.football, light, group)
   kit.build(group)
+  yield
   const watchers = createWatchers(SEATS.filter((_, i) => !light || i % 3 === 0).map(([x, z]): Point => [outX - 5 + x, z])
     .filter(([x, z]) => !stage.ground.isSolid(...fromField(field, x, z))), group, light, still)
   /** The camera, measured from the middle of the pitch. */

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { InSteps } from './bit-by-bit'
 import type { Ground } from './ground'
 import { Mould, type Vec } from './landmark-kit'
 import type { Tier } from './stage'
@@ -58,7 +59,7 @@ export function strings(tier: Tier): Vec[][] {
 }
 export const bulbColour = (index: number) => BULBS[index % BULBS.length]
 
-function stack(m: Mould, r: number, off: number) {
+function* stack(m: Mould, r: number, off: number): InSteps<void> {
   const [x, z] = spot(r, off)
   const yaw = facing(off)
   const y = THEATRE.floor
@@ -73,13 +74,15 @@ function stack(m: Mould, r: number, off: number) {
     m.tube(front(depth, up, across), front(depth + 0.025, up, across), radius, '#3b3d42', 'plain', 14)
     m.tube(front(depth + 0.025, up, across), front(depth + 0.04, up, across), radius * 0.42, '#101113', 'plain', 10)
   }
+  yield
   cone(0.53, 0.4, 0.475)
   cone(1.52, 0.27, 0.4)
+  yield
   cone(2.12, 0.13, 0.4, -0.2)
   cone(2.12, 0.13, 0.4, 0.2)
 }
 
-function desk(m: Mould) {
+function* desk(m: Mould): InSteps<void> {
   const [x, z] = spot(DESK.r, DESK.off)
   const yaw = facing(DESK.off)
   const y = THEATRE.floor
@@ -92,6 +95,7 @@ function desk(m: Mould) {
   m.box(cx, y + 0.04, cz, 2.7, 0.9, 0.03, '#1f6f78', 'plain', yaw)
   m.box(x, y + 0.9, z, 2.7, 0.04, 0.98, '#3a3c40', 'plain', yaw)
   for (const across of [-0.82, 0.82]) {
+    yield
     const [dx, , dz] = on(across, 0, 0)
     m.box(dx, y + 0.94, dz, 0.66, 0.08, 0.54, '#44474c', 'plain', yaw)
     m.tube(on(across, 0, 1.02), on(across, 0, 1.045), 0.22, '#0d0e10', 'plain', 18)
@@ -104,8 +108,11 @@ function desk(m: Mould) {
   m.box(...on(0, -0.16, 1.04) as Vec, 0.36, 0.012, 0.05, '#7fe0b0', 'glow', yaw)
 }
 
-function seats(m: Mould, light: boolean) {
-  CUSHIONS.forEach(([x, z], i) => m.ball(x, 0.11, z, 0.36, COLOURS[i % COLOURS.length], 'plain', 0.34, light ? 0 : 1))
+function* seats(m: Mould, light: boolean): InSteps<void> {
+  for (const [i, [x, z]] of CUSHIONS.entries()) {
+    m.ball(x, 0.11, z, 0.36, COLOURS[i % COLOURS.length], 'plain', 0.34, light ? 0 : 1)
+    yield
+  }
   // Two woven mats under the cushions, each with a paler border.
   for (const [r, off, colour, edge] of [[46.3, -0.047, '#8a4a3a', '#c9a27a'], [46.4, 0.064, '#3d6272', '#a9bcc0']] as const) {
     const [x, z] = spot(r, off)
@@ -114,8 +121,9 @@ function seats(m: Mould, light: boolean) {
   }
 }
 
-function rigging(m: Mould, tier: Tier) {
+function* rigging(m: Mould, tier: Tier): InSteps<void> {
   for (const { from } of lampSpots(tier)) m.tube([from[0], from[1] + 0.75, from[2]], [from[0], from[1] + 0.1, from[2]], 0.03, '#222426', 'plain', 5)
+  yield
   const [x, z] = spot(BOARD.r - 0.09)
   m.box(x, BOARD.y - BOARD.height / 2 - 0.14, z, BOARD.width + 0.28, BOARD.height + 0.28, 0.12, '#141517', 'plain', facing(0))
   for (const pole of POLES) {
@@ -123,18 +131,21 @@ function rigging(m: Mould, tier: Tier) {
     m.tube([px, 0, pz], [px, pole.height + 0.1, pz], 0.07, '#3a3d40', 'plain', tier === 'low' ? 5 : 8, 0.6)
   }
   if (tier === 'low') return
-  for (const line of strings(tier)) line.slice(1).forEach((to, i) => m.tube(line[i], to, 0.012, '#1b1c1e', 'plain', 3))
+  for (const line of strings(tier)) {
+    line.slice(1).forEach((to, i) => m.tube(line[i], to, 0.012, '#1b1c1e', 'plain', 3))
+    yield
+  }
 }
 
 /** Everything that never moves, as one mesh: speaker stacks, the desk, cushions and mats, poles and wires, the board's frame. */
-export function buildFixtures(parent: THREE.Object3D, tier: Tier) {
+export function* buildFixtures(parent: THREE.Object3D, tier: Tier): InSteps<void> {
   const m = new Mould()
-  for (const { r, off } of STACKS) stack(m, r, off)
-  desk(m)
-  seats(m, tier === 'low')
-  rigging(m, tier)
-  const mesh = m.build(parent, 'music fixtures', tier !== 'low')
-  return mesh
+  for (const { r, off } of STACKS) yield* stack(m, r, off)
+  yield* desk(m)
+  yield* seats(m, tier === 'low')
+  yield* rigging(m, tier)
+  yield
+  m.build(parent, 'music fixtures', tier !== 'low')
 }
 
 /** Call while the ground is still being laid, so nobody walks through the speakers. Optional: the theatre works without it. */

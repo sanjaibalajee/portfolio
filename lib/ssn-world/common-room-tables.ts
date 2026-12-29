@@ -47,6 +47,9 @@ const CARROM_TALK = {
   foul: ['doesn\'t count', 'the pocket moved'], beaten: ['best of eleven', 'the striker is cracked, look'], won: ['years of bunking, right there'],
 }
 
+/** After a move of ours that never counted, or a while without the others. */
+const CORRECTED = 'this is the board everyone else has'
+
 /** Which half moves ago the same position came up, for the draw by repetition. */
 class Echo {
   private seen = new Map<string, number>()
@@ -104,12 +107,12 @@ export class ChessTable {
   }
 
   private seen: Game | null = null
-  /** Our move never counted: this is the board the others have. */
+  /** Our move never counted, or we were away: this is the board the others have. */
   private corrected(game: Game) {
     this.seen = game
     this.before = null
     this.past = []
-    this.words = ''
+    this.words = CORRECTED
   }
   private arrived(game: Game) {
     this.before = this.seen?.round === game.round && this.seen.position.ply === game.position.ply - 1 ? this.seen : null
@@ -207,6 +210,7 @@ export class ChessTable {
   }
 
   update(delta: number) {
+    this.shared.settle()
     if (this.side === null || this.game.over || this.opponent) return
     if (this.myTurn) {
       this.patience += delta
@@ -258,7 +262,8 @@ export class CarromTable {
     this.shared.onChange((rack, from) => {
       if (from === REFUSED) {
         this.run = null
-        this.words = this.next = ''
+        this.next = ''
+        this.words = CORRECTED
         return this.lay()
       }
       const one = from > 0 && rack.last && rack.round === this.from.round && ((this.from.shot + 1) & 255) === rack.shot
@@ -354,6 +359,7 @@ export class CarromTable {
   }
 
   update(delta: number) {
+    this.shared.settle()
     if (this.run) {
       const { run } = this
       roll(run, Math.min(delta, 0.1))
@@ -492,6 +498,7 @@ export class PongTable {
   }
 
   update(delta: number) {
+    this.shared.settle()
     this.stiff = Math.max(0, this.stiff - delta)
     for (const bat of this.bats) bat.swing = Math.max(0, bat.swing - delta * 4.5)
     const { match, side } = this

@@ -1,12 +1,13 @@
 import type { Door } from './paths'
 import { BOARDS, CONFESS } from './fun-place'
-import { AVENUE_TURN } from './landmark-terrace'
+import { AVENUE_TURN, FANS, TERRACE } from './landmark-terrace'
 import { ACT, POSTURE } from './people-acts'
 import type { Agent, Around, CrowdSite } from './people-crowd'
 import type { DayKind } from './people-day'
 import type { Role } from './people-looks'
 import { CUES, type Mood } from './people-talk'
 import { TOWER } from './places'
+import { STONE_SEATS } from './seats'
 import { SHOPS } from './shop-spots'
 import type { Point } from './types'
 
@@ -14,10 +15,11 @@ import type { Point } from './types'
  * The things a college does at particular hours, each a handful of people in one place: a record being copied on the
  * steps before the first bell, white coats waiting outside a lab, the xerox queue, the corner where a class is being
  * missed, the mess queue, marks going up on the notice board, a song on the steps, a match being watched, the last tea of
- * the night, a call home, the minutes before an exam and after it, a Sunday on the grass.
+ * the night, a call home, the minutes before an exam and after it, a Sunday on the grass, a few on the tower's steps with
+ * nowhere to be, and at night the two from the hostel who can't sleep.
  * Only the ones near the player are put on, so a few people are enough.
  */
-export type Turn = 'copy' | 'lab' | 'xerox' | 'bunk' | 'tea' | 'cram' | 'after' | 'lazy' | 'messq' | 'board' | 'song' | 'match' | 'call'
+export type Turn = 'copy' | 'lab' | 'xerox' | 'bunk' | 'tea' | 'cram' | 'after' | 'lazy' | 'messq' | 'board' | 'song' | 'match' | 'call' | 'steps' | 'late'
 
 type Hours = readonly (readonly [number, number])[]
 type Bill = { days: Partial<Record<DayKind, Hours>>; size: number; role: Role; alert: number; hold: number; roofed: boolean }
@@ -37,6 +39,9 @@ export const BILLS: Record<Turn, Bill> = {
   song: { days: { working: [[16.9, 20.2]], holiday: [[17, 20.6]] }, size: 4, role: 'student', alert: 2.4, hold: 1.4, roofed: false },
   match: { days: { working: [[16.2, 18.8]], holiday: [[7, 9.6], [15.6, 18.8]] }, size: 5, role: 'student', alert: 2.4, hold: 1.2, roofed: false },
   call: { days: { working: [[20.4, 23.9]], holiday: [[20.4, 23.9]], exam: [[13.4, 14.6], [20.4, 23.9]] }, size: 2, role: 'student', alert: 2, hold: 1, roofed: true },
+  // Whoever arrives at the clock tower sees somebody there, at any hour.
+  steps: { days: { working: [[5.5, 20.4]], holiday: [[5.5, 20.4]], exam: [[5.5, 20.4]] }, size: 3, role: 'student', alert: 2.4, hold: 1.4, roofed: false },
+  late: { days: { working: [[20.4, 24], [0, 5.5]], holiday: [[20.4, 24], [0, 5.5]], exam: [[20.4, 24], [0, 5.5]] }, size: 2, role: 'student', alert: 2.4, hold: 1.4, roofed: false },
 }
 export const TURNS = Object.keys(BILLS) as Turn[]
 
@@ -51,6 +56,16 @@ export const LAWNS: readonly Point[] = [[-141, 134], [104, 108]]
 export const MESSES: readonly (readonly [x: number, z: number, fx: number, fz: number])[] = [[345.7, 318.6, -1, 0]]
 /** On the paving at the foot of the clock tower's steps, clear of the boards there: how far round from the avenue. */
 const FOOT = [0.13, 0.5, -0.6].map(turn => AVENUE_TURN + turn)
+const wrap = (angle: number) => ((angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI
+/** Where a few can sit on the lowest flight of the tower's steps, between the planters and clear of the places kept for others: how far round, and how far from the middle. */
+const ON_STEPS = Array.from({ length: TERRACE.steps }, (_, row) => TERRACE.flights[2] + row * TERRACE.tread - 0.14).flatMap(r =>
+  Array.from({ length: 160 }, (_, i) => ({ r, turn: (i / 160) * Math.PI * 2 - Math.PI })).filter(({ turn }) => {
+    const [x, z] = [TOWER[0] + Math.cos(turn) * r, TOWER[1] + Math.sin(turn) * r]
+    return FANS.every(fan => Math.abs(wrap(turn - fan)) > 0.5) && STONE_SEATS.every(seat => Math.hypot(seat.x - x, seat.z - z) > 1.9)
+  }))
+/** How far to one side of somebody's way up to the tower they sit, in metres: in view at once even on an upright phone, and in nobody's way. */
+const ASIDE = { least: 0.95, most: 4 }
+
 /** The near touchline of the football ground, and the shade beside the cricket ground, facing the middle. */
 const SIDELINES: readonly (readonly [x: number, z: number, fx: number, fz: number])[] = [[-612, -36, 0, -1], [-738, 62, -0.96, -0.28]]
 /** The xerox counter is at the side of the stationery shop: metres to the right of its counter and out from its front. */
@@ -68,9 +83,8 @@ const hash = (n: number) => {
   const value = Math.sin(n * 127.1) * 43758.5453
   return value - Math.floor(value)
 }
-const wrap = (angle: number) => ((angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value))
-const { stand, ground } = POSTURE
+const { stand, ground, step } = POSTURE
 
 const ring = (count: number, radius: number, posture: number): Place[] =>
   Array.from({ length: count }, (_, k) => {
@@ -100,9 +114,12 @@ const LAYOUTS: Record<Turn, Place[]> = {
   match: [{ a: -0.7, b: 0, turn: 0.1, posture: ground }, { a: 0.1, b: 0.15, turn: -0.05, posture: ground }, { a: 1.5, b: -0.1, turn: -0.2, posture: stand }, { a: -1.6, b: 0.1, turn: 0.2, posture: ground }, { a: 2.3, b: 0.1, turn: -0.3, posture: ground }],
   // Not together: each has walked off to find a corner with signal.
   call: [{ a: -2.6, b: 0.4, turn: 1.2, posture: stand }, { a: 3.4, b: 1.6, turn: -2, posture: stand }],
+  // Two side by side on a step, and one standing in front of them, on the side away from whoever is arriving.
+  steps: [{ a: -0.36, b: 0, turn: -0.2, posture: step }, { a: 0.36, b: 0, turn: 0.2, posture: step }, { a: 1.5, b: 2.75, turn: 2.6, posture: stand }],
+  late: [{ a: -0.36, b: 0, turn: -0.2, posture: step }, { a: 0.36, b: 0, turn: 0.2, posture: step }],
 }
 
-const MOODS: Record<Turn, Mood> = { copy: 'copy', lab: 'lab', xerox: 'xerox', bunk: 'bunk', tea: 'tea', cram: 'cram', after: 'after', lazy: 'lazy', messq: 'messq', board: 'board', song: 'friends', match: 'match', call: 'call' }
+const MOODS: Record<Turn, Mood> = { copy: 'copy', lab: 'lab', xerox: 'xerox', bunk: 'bunk', tea: 'tea', cram: 'cram', after: 'after', lazy: 'lazy', messq: 'messq', board: 'board', song: 'friends', match: 'match', call: 'call', steps: 'knot', late: 'friends' }
 
 /** How many slips are up on the confession board, which says so itself. People on their rounds don't stop there for one or two. */
 export const confessed = { slips: 0 }
@@ -143,6 +160,8 @@ export function createRhythm(agents: Agent[], site: CrowdSite, doors: readonly D
     song: foot,
     match: SIDELINES.map(([x, z, fx, fz]) => spot(x, z, fx, fz)),
     call: doors.filter(door => door.kind === 'hostel').map(door => by(door, 2.4, 0)),
+    // Not by nearness, see `greet`.
+    steps: [], late: [],
     messq: MESSES.flatMap(([x, z, fx, fz]) => [1, 1.8].map(out => spot(x + fx * out, z + fz * out, fx, fz))),
   }
 
@@ -160,10 +179,11 @@ export function createRhythm(agents: Agent[], site: CrowdSite, doors: readonly D
     shows.splice(shows.indexOf(show), 1)
   }
 
-  const put = (turn: Turn, at: Spot) => {
+  /** `side` of -1 swaps left and right. */
+  const put = (turn: Turn, at: Spot, side = 1) => {
     const bill = BILLS[turn]
     const size = Math.min(site.tier === 'low' ? 3 : bill.size, LAYOUTS[turn].length)
-    const places = LAYOUTS[turn].slice(0, size)
+    const places = LAYOUTS[turn].slice(0, size).map(place => ({ ...place, a: place.a * side, turn: place.turn * side }))
     if (free.length < size) return false
     if (!fits(at, places)) {
       at.bad = true
@@ -212,6 +232,26 @@ export function createRhythm(agents: Agent[], site: CrowdSite, doors: readonly D
     if (best) put(best.turn, best.at)
   }
 
+  /** Sits a few people on the tower's steps where somebody who has just arrived on the plaza is looking. Only then: at any other time they would be seen to appear. */
+  const greet = ({ px, pz, hour }: Around, kind: DayKind, wet: number) => {
+    const away = Math.hypot(px - TOWER[0], pz - TOWER[1])
+    if (away < TERRACE.foot || away > TERRACE.ring + 3) return
+    for (const show of shows.filter(({ turn }) => turn === 'steps' || turn === 'late')) strike(show)
+    const turn = billed('late', hour, kind) ? 'late' : 'steps'
+    if (wet >= 0.35 || !billed(turn, hour, kind)) return
+    const here = Math.atan2(pz - TOWER[1], px - TOWER[0])
+    /** How far off the middle of the view: the smaller the better, as long as the way is clear. */
+    const choices = ON_STEPS.flatMap(({ r, turn: at }) => {
+      const [aside, ahead] = [Math.sin(wrap(at - here)) * r, away - Math.cos(wrap(at - here)) * r]
+      const off = Math.abs(aside)
+      return ahead > 0 && ahead < r && off >= ASIDE.least && off <= ASIDE.most ? [{ r, at, side: Math.sign(aside), off: off / ahead }] : []
+    }).sort((a, b) => a.off - b.off)
+    for (const { r, at, side } of choices) {
+      const [fx, fz] = [Math.cos(at), Math.sin(at)]
+      if (put(turn, spot(TOWER[0] + fx * r, TOWER[1] + fz * r, fx, fz), side)) return
+    }
+  }
+
   const say = (show: Show, text: string) => {
     said = { by: show.members[0], text }
   }
@@ -250,6 +290,8 @@ export function createRhythm(agents: Agent[], site: CrowdSite, doors: readonly D
         case 'song': act = k === 0 ? ACT.strum : mine < 0.35 ? ACT.clap : mine < 0.5 ? ACT.laugh : mine < 0.6 ? ACT.phone : ACT.none; break
         case 'match': act = roll > 0.82 ? (mine < 0.7 ? ACT.cheer : ACT.facepalm) : mine < 0.25 ? ACT.clap : mine < 0.4 ? ACT.phone : mine < 0.55 && k ? ACT.chat : ACT.none; break
         case 'call': act = ACT.call; break
+        case 'steps': act = k === beat % 3 ? ACT.chat : mine < 0.3 ? ACT.laugh : mine < 0.6 ? ACT.phone : ACT.none; break
+        case 'late': act = k === beat % 2 ? (mine < 0.6 ? ACT.chat : ACT.phone) : mine < 0.35 ? ACT.laugh : mine < 0.6 ? ACT.phone : ACT.none; break
       }
       if (caught && act !== ACT.asleep && act !== ACT.strum && act !== ACT.call) {
         // Somebody has walked up: stop, and look round at them. The one asleep stays asleep, and the song goes on.
@@ -270,6 +312,7 @@ export function createRhythm(agents: Agent[], site: CrowdSite, doors: readonly D
       if (landed) [since, started] = [1, false]
       if (since >= 0.5) {
         since = 0
+        if (!started) greet(around, kind, wet)
         // Everything that should be on is on by the first look round.
         for (let k = started ? 1 : 4; k--;) cast(around, kind, wet)
         started = true

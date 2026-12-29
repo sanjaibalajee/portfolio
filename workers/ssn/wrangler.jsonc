@@ -15,7 +15,7 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SsnCampus", "SsnLobby", "SsnBoards"] }, { "tag": "v2", "new_sqlite_classes": ["SsnConfessions"] }],
   // Per address, per Cloudflare location. High enough for a hostel sharing one address.
-  // BOARD_READS only counts reads that neither the cache below nor the worker's own memory could answer.
+  // BOARD_READS only counts reads that neither the cache below nor the worker's own memory could answer, and everything pressed on the confession board.
   "ratelimits": [
     { "name": "ARRIVALS", "namespace_id": "3422", "simple": { "limit": 240, "period": 60 } },
     { "name": "BOARD_READS", "namespace_id": "3423", "simple": { "limit": 60, "period": 60 } },
@@ -26,7 +26,7 @@
     "ALLOWED_ORIGINS": "https://www.sanjaibalajee.com,https://sanjaibalajee.com",
     // "phrases": only the ready-made lines. "on": free text, filtered. "off": no chat.
     "SSN_CHAT": "phrases",
-    // The same three for the confession board, which doesn't follow the chat. Set the two secrets in README.md before "on" goes public.
+    // The same three for the confession board, which doesn't follow the chat. "on" works as "phrases" until the two secrets in README.md are set.
     "SSN_CONFESS": "on",
   },
   "observability": { "enabled": true, "logs": { "invocation_logs": false } },

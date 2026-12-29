@@ -25,6 +25,8 @@ type Layer = { kind: Surface | Laid; order: number; under: number[]; over: numbe
  */
 export class Ground {
   private layers = new Map<string, Layer>()
+  /** The picture of `tints` that is on the graphics card. */
+  private tint: THREE.Texture | null = null
   /** Open ground is painted in red, solid things in green and doorways through them in blue. */
   private paint: CanvasRenderingContext2D
   private tints: CanvasRenderingContext2D
@@ -365,13 +367,19 @@ export class Ground {
     return { map, area: new THREE.Vector4(AREA.x, AREA.z, this.columns * PIXEL, this.rows * PIXEL), short: SHORT }
   }
 
+  /** Takes back the picture every surface reads, unless another world's has taken its place. The meshes go with the scene. */
+  dispose() {
+    this.tint?.dispose()
+    if (shared.tint.value === this.tint) shared.tint.value = null
+  }
+
   /** Puts the ground in the scene, one mesh at a time: call `next` until it is done. */
   *build(parent: THREE.Object3D): Generator<undefined, void> {
     const tint = new THREE.CanvasTexture(this.tints.canvas)
     tint.flipY = false
     tint.generateMipmaps = false
     tint.minFilter = THREE.LinearFilter
-    shared.tint.value = tint
+    shared.tint.value = this.tint = tint
     shared.area.value.set(AREA.x, AREA.z, this.tints.canvas.width * TINT, this.tints.canvas.height * TINT)
 
     const mesh = (vertices: number[], material: THREE.Material, order: number, lanes = true, looks?: number[]) => {
@@ -423,6 +431,13 @@ export class Ground {
       this.layers.clear()
       return
     }
+    // Ours alone, and shared between the meshes of one kind: they go with the scene.
+    const coats = new Map<Surface | Laid, THREE.Material>()
+    const coat = (kind: Surface | Laid) => {
+      const made = coats.get(kind) ?? (isLaid(kind) ? laidSurface(kind) : surface(kind, true))
+      coats.set(kind, made)
+      return made
+    }
     // Neighbours in drawing order that share a surface go out as one mesh.
     for (let i = 0; i < sorted.length;) {
       const { kind, order } = sorted[i]
@@ -431,7 +446,7 @@ export class Ground {
         for (const value of sorted[i].under) under.push(value)
         for (const value of sorted[i].over) over.push(value)
       }
-      mesh(under.concat(over), isLaid(kind) ? laidSurface(kind) : surface(kind, true), -90 + order)
+      mesh(under.concat(over), coat(kind), -90 + order)
       yield
     }
     this.layers.clear()

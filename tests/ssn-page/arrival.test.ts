@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as THREE from 'three'
 import { createLegs } from '../../app/ssn/legs'
+import { EARSHOT } from '../../lib/ssn-live/protocol'
 import { TERRACE, terraceHeight } from '../../lib/ssn-world/landmark-terrace'
 import { TOWER } from '../../lib/ssn-world/places'
 import { PLAZA, plazaSpot } from '../../lib/ssn-world/plaza'
@@ -63,6 +64,11 @@ test('thirty people arriving together all get a spot of their own', () => {
     return at
   })
   spots.forEach((a, i) => spots.slice(i + 1).forEach(b => assert.ok(away(a, b) >= 1.7)))
+})
+
+test('friends who walk in at the same moment can hear each other', () => {
+  const spots = Array.from({ length: 200 }, () => plazaSpot(stageWith()).at)
+  spots.forEach((a, i) => spots.slice(i + 1).forEach(b => assert.ok(away(a, b) < EARSHOT)))
 })
 
 test('a full plaza still lets you in', () => {

@@ -24,6 +24,7 @@ export type MusicView = {
   roam: boolean
   /** Metres from the speakers. */
   distance: number
+  /** Only while there is something it keeps us from hearing: a song that is known plays on. */
   trouble: Trouble | null
   /** This song would not load, though others may. */
   failed: boolean
@@ -192,7 +193,7 @@ function createEngine(stage: Stage): Engine {
     view() {
       return (view ??= {
         hearing: !hearing ? 'off' : player.state === 'blocked' ? 'blocked' : player.state === 'playing' || player.state === 'failed' ? 'on' : 'starting',
-        roam, distance: shown, trouble: shelf.trouble, failed: hearing && (player.state === 'failed' || (!!playing && shelf.get(playing.track) === null)),
+        roam, distance: shown, trouble: shelf.trouble !== 'off' && playing && shelf.get(playing.track) ? null : shelf.trouble, failed: hearing && (player.state === 'failed' || (!!playing && shelf.get(playing.track) === null)),
         playing, next: upNext(), jukebox: booth.jukebox(), together: booth.together,
       })
     },

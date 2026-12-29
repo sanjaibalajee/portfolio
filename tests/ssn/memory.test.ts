@@ -112,8 +112,9 @@ function listen(place: Place, key: string) {
   const members = new Map<number, Member>()
   const visitor = place.join(key)
   let read = 0
+  const mine = { name: visitor.id - 1, called: '' }
   const company = createCompany({
-    send: bytes => visitor.says(bytes), together: () => true, now: () => place.world.now, name: () => visitor.id - 1, position: () => ({ x: 0, z: 0 }), locate() {}, place: () => 0,
+    send: bytes => visitor.says(bytes), together: () => true, now: () => place.world.now, name: () => mine.name, called: () => mine.called, position: () => ({ x: 0, z: 0 }), locate() {}, place: () => 0,
     members: () => members.values(), campus: () => 'ccccc', move: async () => false,
   })
   const catchUp = () => {
@@ -121,15 +122,23 @@ function listen(place: Place, key: string) {
     for (; read < visitor.heard.length; read++) {
       const message = visitor.heard[read]
       if (company.hear(message)) continue
-      if (message.type === 'hello') for (const person of message.people) members.set(person.slot, { ...person, id: person.name + 1, at: null })
+      if (message.type === 'hello') {
+        for (const person of message.people) members.set(person.slot, { ...person, id: person.name + 1, at: null })
+        company.greeted(message, false)
+      }
       else if (message.type === 'tick') {
         for (const slot of message.left) members.delete(slot)
         for (const person of message.arrived) members.set(person.slot, { ...person, id: person.name + 1, at: null })
       } else if (message.type === 'renamed') {
+        if (message.slot === visitor.slot) {
+          Object.assign(mine, { name: message.name, called: message.called })
+          company.renamedMe()
+          continue
+        }
         const member = members.get(message.slot)
         if (!member) continue
-        member.id = message.name + 1
-        company.peopleChanged()
+        Object.assign(member, { id: message.name + 1, called: message.called })
+        company.renamed(member)
       }
     }
   }
@@ -164,7 +173,7 @@ test('a mute stays with the person when they drop and come back under another na
   const rude = place.join('rude')
   rude.says(encodeState(stillState()))
   me.catchUp()
-  me.company.social.mute(rude.id)
+  me.company.social.mute(rude.person!.ref)
   place.room.leave(rude.slot)
   me.catchUp()
   const kind = place.join('kind', 'kind', rude.id - 1)
@@ -175,4 +184,37 @@ test('a mute stays with the person when they drop and come back under another na
   kind.says(encodeSay(false, 'good morning'))
   me.catchUp()
   assert.deepEqual(me.words(), ['good morning'])
+})
+
+test('muting from an old line, and knowing your own, go by the person and not by a name that has changed hands', () => {
+  const place = setUp()
+  const me = listen(place, 'me')
+  const [rude, kind] = [place.join('rude'), place.join('kind')]
+  for (const one of [rude, kind]) one.says(encodeState(stillState()))
+  const number = rude.id - 1
+  rude.says(encodeName(number, 'ravi'))
+  me.says(encodeSay(false, 'mine'))
+  rude.says(encodeSay(false, 'something nasty'))
+  me.catchUp()
+  const [mine, line] = me.company.social.lines()
+  assert.deepEqual([mine.mine, line.mine, line.name], [true, false, 'ravi'])
+  // The number, what was typed, and then my own number, all go to somebody else.
+  rude.says(encodeName((number + 50) % 400, 'priya'))
+  kind.says(encodeName(number, 'ravi'))
+  me.catchUp()
+  assert.equal(me.company.social.people().find(({ ref }) => ref === kind.person!.ref)?.name, 'ravi')
+  me.company.social.mute(line.ref!)
+  assert.deepEqual([rude, kind].map(one => me.company.social.isMuted(one.person!.ref)), [true, false])
+  assert.deepEqual(me.company.social.muted(), ['priya'])
+  place.pass(2000)
+  rude.says(encodeSay(false, 'more of it'))
+  kind.says(encodeSay(false, 'good morning'))
+  me.catchUp()
+  assert.deepEqual(me.words(), ['mine', 'good morning'])
+  me.says(encodeName((number + 90) % 400, 'sanjana'))
+  kind.says(encodeName(me.id - 1, 'ravi'))
+  place.pass(2000)
+  kind.says(encodeSay(false, 'and good night'))
+  me.catchUp()
+  assert.deepEqual(me.company.social.lines().map(({ mine }) => mine), [true, false, false])
 })

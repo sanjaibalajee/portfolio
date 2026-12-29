@@ -31,11 +31,14 @@ export type Entry<Name extends string> = {
   /** Can only start once this one has, or once it is known that it never will. */
   after?: Name
   fetch: () => Promise<unknown>
-  /** Says false when the part could not be started. It is not tried again: the same code would only fail again. */
-  start: () => boolean | void
+  /**
+   * Says false when the part could not be started. It is not tried again: the same code would only fail again.
+   * One that is `going` has made a beginning, and is called again until it says otherwise.
+   */
+  start: () => boolean | 'going' | void
 }
 /** `failed` would not come down and is tried again; `broken` came down but would not start. */
-export type LateState = 'waiting' | 'fetching' | 'here' | 'failed' | 'on' | 'broken'
+export type LateState = 'waiting' | 'fetching' | 'here' | 'failed' | 'starting' | 'on' | 'broken'
 
 /** How long to leave a part that wouldn't come, in milliseconds, before trying by ourselves again. */
 const AGAIN = [4000, 15_000, 60_000, 180_000]
@@ -45,10 +48,20 @@ const DEADLINE = 25_000
 /** The longest a room that is being got ready can keep parts from starting, in milliseconds. One that hangs is not waited for. */
 const HELD = 10_000
 
-/** The same promise, except that it fails if nothing is heard in time. */
-const within = <T>(milliseconds: number, coming: Promise<T>) => new Promise<T>((done, fail) => {
-  const timer = setTimeout(() => fail(new Error(`nothing after ${milliseconds / 1000} seconds`)), milliseconds)
-  coming.then(done, fail).finally(() => clearTimeout(timer))
+/** The same promise, except that it fails if nothing is heard in time, or as soon as the wait is called off by whoever holds `quits`. */
+const within = <T>(milliseconds: number, coming: Promise<T>, quits: Set<() => void>) => new Promise<T>((done, fail) => {
+  const giveUp = (why: string) => {
+    clearTimeout(timer)
+    quits.delete(quit)
+    fail(new Error(why))
+  }
+  const quit = () => giveUp('nobody is waiting any more')
+  const timer = setTimeout(giveUp, milliseconds, `nothing after ${milliseconds / 1000} seconds`)
+  quits.add(quit)
+  coming.then(done, fail).finally(() => {
+    clearTimeout(timer)
+    quits.delete(quit)
+  })
 })
 
 /**
@@ -63,6 +76,8 @@ export function createLate<Name extends string>(entries: Entry<Name>[], online =
   const waiting = new Map<Name, Set<() => void>>()
   /** Tells whoever is waiting for a part that they needn't. */
   const letDown = new Map<Name, Set<() => void>>()
+  /** Calls off each wait for a download. */
+  const quits = new Set<() => void>()
   let clock = 0
   let landed = 0
   let over = false
@@ -76,7 +91,7 @@ export function createLate<Name extends string>(entries: Entry<Name>[], online =
   }
   const fetch = (part: One): Promise<boolean> => {
     if (over || part.state === 'broken') return Promise.resolve(false)
-    if (part.state === 'here' || part.state === 'on') return Promise.resolve(true)
+    if (part.state === 'here' || part.state === 'starting' || part.state === 'on') return Promise.resolve(true)
     if (part.coming) return part.coming
     part.state = 'fetching'
     const coming = part.fetch()
@@ -84,7 +99,7 @@ export function createLate<Name extends string>(entries: Entry<Name>[], online =
     coming.then(() => {
       if (!over && (part.state === 'failed' || part.state === 'fetching')) part.state = 'here'
     }, () => {})
-    return part.coming = within(deadline, coming).then(() => {
+    return part.coming = within(deadline, coming, quits).then(() => {
       part.coming = null
       return !over
     }, error => {
@@ -98,12 +113,13 @@ export function createLate<Name extends string>(entries: Entry<Name>[], online =
     })
   }
   const start = (part: One) => {
-    let up = false
+    let up: boolean | 'going' = false
     try {
-      up = part.start() !== false
+      up = part.start() ?? true
     } catch (error) {
       report(`starting ${part.name}`, error)
     }
+    if (up === 'going') return void (part.state = 'starting')
     part.state = up ? 'on' : 'broken'
     const calls = waiting.get(part.name)
     waiting.delete(part.name)
@@ -160,9 +176,18 @@ export function createLate<Name extends string>(entries: Entry<Name>[], online =
       const next = parts.find(part => (part.early || landed) && (part.state === 'waiting' || (part.state === 'failed' && now > part.retryAt)))
       if (next) void fetch(next)
     },
-    /** Starts one part that is ready, if there is one, and says whether it did. */
+    /** Whether a part has been started and has not finished: `next` is wanted every frame. */
+    get going() {
+      return parts.some(part => part.state === 'starting')
+    },
+    /** Starts one part that is ready, or goes on with the one that has been started, and says whether there was one. */
     next() {
       if (over || (busySince && clock - busySince < HELD)) return false
+      const begun = parts.find(part => part.state === 'starting')
+      if (begun) {
+        start(begun)
+        return true
+      }
       const ready = parts.filter(part => part.state === 'here' && free(part) && (part.wanted || part.early || (landed && (!part.patient || clock - landed > PATIENCE))))
       const part = ready.find(each => each.wanted) ?? ready[0]
       if (part) start(part)
@@ -171,13 +196,15 @@ export function createLate<Name extends string>(entries: Entry<Name>[], online =
     /** Fetches and starts everything now. */
     async settle(stopped = () => false) {
       for (const part of parts) {
-        if (await fetch(part) && !stopped() && part.state === 'here' && free(part)) start(part)
+        if (!await fetch(part)) continue
+        while (!stopped() && (part.state === 'here' || part.state === 'starting') && free(part)) start(part)
       }
     },
     /** The world is going: nothing more starts, and whoever was waiting hears that it won't. */
     dispose() {
       over = true
       waiting.clear()
+      for (const quit of [...quits]) quit()
       for (const name of [...letDown.keys()]) giveUp(name)
     },
   }

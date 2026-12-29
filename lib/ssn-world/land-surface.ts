@@ -205,11 +205,7 @@ const LAID = {
 export type Laid = keyof typeof LAID
 export const isLaid = (kind: string): kind is Laid => kind in LAID
 
-const laid = new Map<Laid, THREE.MeshLambertMaterial>()
-
 export function laidSurface(kind: Laid) {
-  const ready = laid.get(kind)
-  if (ready) return ready
   const { hard, glsl } = LAID[kind]
   const material = new THREE.MeshLambertMaterial({ depthTest: false, depthWrite: false })
   material.onBeforeCompile = shader => {
@@ -233,9 +229,6 @@ export function laidSurface(kind: Laid) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=sheen;')
   }
   material.customProgramCacheKey = () => `land-laid-${kind}`
-  laid.set(kind, material)
-  // The scene frees it when the world is cleared; forget ours so the next world makes a new one.
-  material.addEventListener('dispose', () => laid.delete(kind))
   return material
 }
 

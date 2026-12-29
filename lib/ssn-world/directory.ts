@@ -81,11 +81,25 @@ export function find(spots: readonly Spot[], id: KnownId): Spot | undefined {
   return tower && { ...tower, label: 'the tower steps', door: [TOWER[0] + tower.face[0] * 9, TOWER[1] + tower.face[1] * 9] }
 }
 
-/** A little way back from the door, on open ground, looking at it. */
+/** Whether anything solid stands between two spots, not counting the steps and posts right at the far one. */
+function hidden([x, z]: Point, look: Point, blocked: (x: number, z: number) => boolean) {
+  const [dx, dz] = [look[0] - x, look[1] - z]
+  const far = Math.hypot(dx, dz)
+  for (let gone = 0.5; gone < far - 3; gone += 0.25) if (blocked(x + (dx * gone) / far, z + (dz * gone) / far)) return true
+  return false
+}
+
+/** A little way back from the door, on open ground, looking at it: past no wall or tree, if there is such a spot. */
 export function standBack({ id, label, door, face }: Spot, blocked: (x: number, z: number) => boolean): Place {
+  // With something in front of the door from everywhere, further off at least shows the whole of it.
+  let second: Point | null = null
+  let far = 0
   for (const back of [15, 12, 18, 9, 6, 22, 4]) for (const side of [0, 3, -3, 6, -6]) {
     const at: Point = [door[0] + face[0] * back - face[1] * side, door[1] + face[1] * back + face[0] * side]
-    if (!blocked(...at)) return { id, label, at, look: door }
+    if (blocked(...at)) continue
+    if (!hidden(at, door, blocked)) return { id, label, at, look: door }
+    if (back > far) [second, far] = [at, back]
   }
+  if (second) return { id, label, at: second, look: door }
   return { id, label, at: door, look: [door[0] - face[0], door[1] - face[1]] }
 }

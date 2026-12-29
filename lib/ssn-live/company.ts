@@ -5,29 +5,34 @@ import { isTrack, Jukebox, NOBODY } from './jukebox'
 import { take, type Allowance } from './limits'
 import { isWelcome, Pace, tidy } from './manners'
 import {
-  CHAT_MODES, CHAT_PHRASES, COMMON_ROOM, COMMON_SHELVES, EARSHOT, GAMES, isParty, MY_ROOM, nameOf, NUDGES, PLACES_TO_BE, REFUSED, SHELF_SIZE, SHELVES, type ChatMode,
+  CHAT_MODES, CHAT_PHRASES, COMMON_ROOM, COMMON_SHELVES, EARSHOT, GAMES, isParty, MY_ROOM, NUDGES, PLACES_TO_BE, REFUSED, SHELF_SIZE, SHELVES, shownName, TABLES, TAKEN, UNDONE, type ChatMode,
 } from './protocol'
 import type { Game, Line, Person, Sent, Social } from './social'
 import {
-  encodeGame, encodeNudge, encodePhrase, encodePlay, encodeProfile, encodeReport, encodeResult, encodeSay, encodeShelf, encodeSong, PLAY_SIZE,
+  encodeAccuse, encodeGame, encodeNudge, encodePhrase, encodePlay, encodeProfile, encodeReport, encodeResult, encodeSay, encodeShelf, encodeSong, PLAY_SIZE,
   type FromServer, type GameAct, type GameView, type Profile, type SongAct,
 } from './wire'
 
 /** Someone else on this campus, as the connection knows them. */
-export type Member = Profile & { id: number; /** As in Arrival. */ ref: number; at: { x: number; z: number } | null }
+export type Member = Profile & { id: number; /** What they typed for a name, or ''. */ called: string; /** As in Arrival. */ ref: number; at: { x: number; z: number } | null }
 
 /** What this needs from the connection. */
 export type Link = {
-  send: (bytes: Uint8Array<ArrayBuffer>) => void
+  /** False when there was nowhere to send it. */
+  send: (bytes: Uint8Array<ArrayBuffer>) => unknown
   together: () => boolean
   now: () => number
   /** This visitor's name, as an index. */
   name: () => number
+  /** What they typed for one, or ''. */
+  called: () => string
   position: () => { x: number; z: number }
   /** Where the building says this visitor is, as an index into PLACES_TO_BE. */
   place: () => number
-  /** Says where we are now, instead of at the next turn. */
-  locate: () => void
+  /** Says where we are now, instead of at the next turn. `afresh` when the server may have missed the last time. */
+  locate: (afresh?: boolean) => void
+  /** There is reason to think that nobody is listening. */
+  doubt?: () => void
   members: () => Iterable<Member>
   campus: () => string
   /** Moves to another campus; '' lets the lobby choose. True once there. */
@@ -37,6 +42,8 @@ export type Link = {
 const KEPT_LINES = 100
 /** A little stricter than the server, so that what we call sent does arrive. */
 const PACE = 1600
+/** How long a move may go unanswered before we doubt the line. */
+const ANSWER_BY = 3000
 const NOWHERE = { x: 0, z: 0 }
 const ME = 'me'
 
@@ -75,9 +82,9 @@ export function createCompany(link: Link) {
   let lines: Line[] = []
   let ownLine = 0
   /** By `ref`, with the name they had then. */
-  const muted = new Map<number, number>()
-  /** Our own, once we have heard ourselves speak. */
-  let ownRef: number | undefined
+  const muted = new Map<number, string>()
+  /** Our own, once a server has given us one. */
+  let ownRef = 0
   let inside = 0
   const box = new Jukebox()
   const voted = new Set<number>()
@@ -89,6 +96,11 @@ export function createCompany(link: Link) {
   let alone = new Games()
   let views: GameView[] | null = null
   const shelf = new Map<number, Uint8Array>()
+  /** How many writes to each of the common room's shelves the server hasn't answered yet, and since when it has said nothing. */
+  const asked = new Map<number, number>()
+  let askedAt = 0
+  /** It has turned one down, perhaps because it never heard that we sat down there. */
+  let unsure = false
   const looks = new Map<number, Avatar>()
 
   const allowances = new Map<string, Allowance>()
@@ -100,7 +112,10 @@ export function createCompany(link: Link) {
   }
 
   const myId = () => link.name() + 1
-  const nameOfId = (id: number) => (id === NOBODY ? '' : nameOf(id - 1))
+  const myName = () => shownName(link.name(), link.called())
+  const nameOfId = (id: number, called?: string) => (id === NOBODY ? '' : shownName(id - 1, called))
+  /** Songs asked for alone are ours whatever we are called by now. */
+  const askedBy = ({ by, called, key }: { by: number; called?: string; key?: string }) => (key === ME ? myName() : nameOfId(by, called))
   const avatarOf = (look: number) => {
     const known = looks.get(look)
     if (known) return known
@@ -111,15 +126,19 @@ export function createCompany(link: Link) {
   }
   const members = () => (link.together() ? [...link.members()] : [])
 
-  const personOf = ({ id, ref, look, where, closed, at }: Member): Person => ({
-    id, name: nameOfId(id), avatar: avatarOf(look), where: PLACES_TO_BE[where], me: false, closed,
+  const personOf = ({ id, called, ref, look, where, closed, at }: Member): Person => ({
+    id, ref, name: nameOfId(id, called), typed: called !== '', avatar: avatarOf(look), where: PLACES_TO_BE[where], me: false, closed,
     at: at && where !== MY_ROOM && !muted.has(ref) ? { x: at.x, z: at.z } : { ...NOWHERE },
   })
   const myself = (): Person => {
     const { x, z } = link.position()
-    return { id: myId(), name: nameOfId(myId()), avatar: avatarOf(mine.look), at: { x, z }, where: PLACES_TO_BE[mine.where], me: true, closed: mine.closed }
+    return { id: myId(), ref: link.together() ? ownRef : 0, name: myName(), avatar: avatarOf(mine.look), at: { x, z }, where: PLACES_TO_BE[mine.where], me: true, closed: mine.closed }
   }
   const find = (id: number) => members().find(member => member.id === id)
+  const nameFor = (ref: number) => {
+    const member = members().find(one => one.ref === ref)
+    return member && nameOfId(member.id, member.called)
+  }
 
   const tellProfile = () => {
     if (link.together()) link.send(encodeProfile(mine))
@@ -146,8 +165,8 @@ export function createCompany(link: Link) {
     return mine.where
   }
 
-  const hide = (ref: number, id: number) => {
-    muted.set(ref, id)
+  const hide = (ref: number, name: string) => {
+    muted.set(ref, name)
     lines = lines.filter(line => line.ref !== ref)
     peopleChanged.tell()
   }
@@ -170,7 +189,7 @@ export function createCompany(link: Link) {
   const gameList = (): GameView[] => {
     if (views) return views
     return alone.sessions.map(({ id, kind, seed, startsAt, endsAt, doneAt, players }) => ({
-      id, kind, seed, startsAt, endsAt, done: doneAt > 0, players: players.map(({ who, result }) => ({ who, away: false, result })),
+      id, kind, seed, startsAt, endsAt, done: doneAt > 0, players: players.map(({ result }) => ({ who: myId(), called: link.called(), away: false, result })),
     }))
   }
   const myGame = () => gameList().find(game => !game.done && !(game.startsAt && link.now() > game.endsAt) && game.players.some(player => player.who === myId()))
@@ -179,7 +198,7 @@ export function createCompany(link: Link) {
     const now = link.now()
     const over = done || (startsAt > 0 && now > endsAt)
     const better = GAMES[kind]?.lowerWins ? 1 : -1
-    const ranked = players.map(({ who, away, result }) => ({ id: who, name: nameOfId(who), me: who === myId(), away, result }))
+    const ranked = players.map(({ who, called, away, result }) => ({ id: who, name: nameOfId(who, called), me: who === myId(), away, result }))
     if (startsAt) ranked.sort((a, b) => (a.result === null ? Infinity : a.result * better) - (b.result === null ? Infinity : b.result * better) || 0)
     return { id, kind, seed, startsAt, endsAt, phase: over ? 'done' : !startsAt ? 'open' : now < startsAt ? 'countdown' : 'running', host: players[0]?.who ?? 0, players: ranked }
   }
@@ -232,7 +251,7 @@ export function createCompany(link: Link) {
       const place = here()
       const heard = members().some(({ where, at }) => !near || (where === place && where !== MY_ROOM && at && Math.hypot(at.x - x, at.z - z) <= EARSHOT))
       if (!link.together()) {
-        addLine({ id: --ownLine, from: myId(), name: nameOfId(myId()), text: words, reach, at: link.now() })
+        addLine({ id: --ownLine, from: myId(), name: myName(), text: words, reach, at: link.now(), mine: true })
         return 'alone'
       }
       link.send(phrase < 0 ? encodeSay(near, words) : encodePhrase(near, phrase))
@@ -240,30 +259,36 @@ export function createCompany(link: Link) {
     },
     lines: () => lines,
     onLine: lined.on,
-    mute(id) {
-      if (id === myId() || !id) return
+    mute(ref) {
+      if (ref === ownRef) return
       // They may have left already, with their words still on the page.
-      const ref = find(id)?.ref ?? lines.filter(line => line.from === id).at(-1)?.ref
-      if (ref !== undefined) hide(ref, id)
+      const name = nameFor(ref) ?? lines.filter(line => line.ref === ref).at(-1)?.name
+      if (name) hide(ref, name)
     },
-    isMuted(id) {
-      if (!muted.size) return false
-      const ref = find(id)?.ref
-      return ref !== undefined && muted.has(ref)
-    },
-    muted: () => [...muted].map(([ref, id]) => nameOfId(members().find(member => member.ref === ref)?.id ?? id)),
+    isMuted: ref => ref !== undefined && muted.has(ref),
+    muted: () => [...muted].map(([ref, name]) => nameFor(ref) ?? name),
     report(line) {
-      if (line.from === myId() || line.id < 1 || (line.ref !== undefined && line.ref === ownRef)) return
+      if (line.mine || line.id < 1) return
       if (link.together() && mayI('report', 0.09, 5)) link.send(encodeReport(line.id))
-      if (line.ref !== undefined) hide(line.ref, line.from)
+      if (line.ref !== undefined) hide(line.ref, line.name)
+    },
+    reportName(ref) {
+      const member = members().find(one => one.ref === ref)
+      if (!member?.called) return
+      if (mayI('report', 0.09, 5)) link.send(encodeAccuse(ref))
+      hide(ref, member.called)
     },
 
     jukebox() {
       const playing = box.playing(link.now())
       const { queue, skips, skipsNeeded } = box.state
       return {
-        playing: playing && { track: playing.track, by: nameOfId(playing.by), startedAt: playing.startedAt }, skips, skipsNeeded,
-        queue: queue.map(({ track, by, votes }) => ({ track, by: nameOfId(by), votes, mine: by === myId(), voted: by === myId() || voted.has(track) })),
+        playing: playing && { track: playing.track, by: askedBy(playing), startedAt: playing.startedAt }, skips, skipsNeeded,
+        queue: queue.map(song => {
+          const { track, by, votes, key } = song
+          const mine = key === ME || by === myId()
+          return { track, by: askedBy(song), votes, mine, voted: mine || voted.has(track) }
+        }),
       }
     },
     onJukebox: songsChanged.on,
@@ -312,14 +337,23 @@ export function createCompany(link: Link) {
     setShelf(key, bytes) {
       if (!Number.isInteger(key) || key < 0 || key >= SHELVES || bytes.length > SHELF_SIZE || (key < COMMON_SHELVES && here() !== COMMON_ROOM)) return 'not allowed'
       // Alone there is nobody to flood, and nothing that could be lost.
-      if (link.together() && !mayI('shelf', 5.5, 11)) return 'too fast'
+      if (link.together()) {
+        if (!mayI(key < TABLES ? 'move' : 'shelf', 5.5, 11)) return 'too fast'
+        const common = key < COMMON_SHELVES
+        // Only someone at a table may change what is on it, and we may have sat down this very moment.
+        if (common) {
+          if (unsure) link.send(encodeProfile(mine))
+          link.locate(unsure)
+          unsure = false
+        }
+        if (link.send(encodeShelf(key, bytes)) === false) return 'not allowed'
+        if (common) {
+          if (!asked.size) askedAt = performance.now()
+          asked.set(key, (asked.get(key) ?? 0) + 1)
+        }
+      }
       if (bytes.length) shelf.set(key, bytes.slice())
       else shelf.delete(key)
-      if (link.together()) {
-        // Only someone at a table may change what is on it, and we may have sat down this very moment.
-        if (key < COMMON_SHELVES) link.locate()
-        link.send(encodeShelf(key, bytes))
-      }
       return 'sent'
     },
     onShelf: shelved.on,
@@ -360,16 +394,50 @@ export function createCompany(link: Link) {
     },
   }
 
+  const hearShelf = (key: number, who: number, bytes: Uint8Array) => {
+    if (key >= SHELVES) return
+    const answer = who === TAKEN || who === REFUSED
+    if (answer) {
+      const left = (asked.get(key) ?? 0) - 1
+      if (left > 0) asked.set(key, left)
+      else asked.delete(key)
+      askedAt = performance.now()
+      unsure ||= who === REFUSED
+    }
+    // Late for a room we have left. We are told again when we come back.
+    if (key < COMMON_SHELVES && mine.where !== COMMON_ROOM) return
+    // Something of ours is still on its way there, and the answer to that says what is there after both.
+    if (asked.has(key)) return
+    const held = shelf.get(key)
+    if (bytes.length) shelf.set(key, bytes)
+    else shelf.delete(key)
+    if (who === TAKEN && held?.length === bytes.length && held.every((value, i) => value === bytes[i])) return
+    shelved.tell(key, bytes, answer || who === UNDONE ? -1 : who)
+  }
+
   return {
     social,
     /** Where this visitor is, as an index into PLACES_TO_BE. */
     get where() { return here() },
     isMuted: (ref: number) => muted.has(ref),
     peopleChanged: peopleChanged.tell,
+    /** What someone has said goes by their new name as well, and so do they in every list. */
+    renamed({ ref, id, called }: Pick<Member, 'ref' | 'id' | 'called'>) {
+      const name = nameOfId(id, called)
+      if (muted.has(ref)) muted.set(ref, name)
+      lines = lines.map(line => (line.ref === ref ? { ...line, from: id, name } : line))
+      peopleChanged.tell()
+    },
+    /** The same for us. */
+    renamedMe() {
+      lines = lines.map(line => (line.mine ? { ...line, from: myId(), name: myName() } : line))
+      peopleChanged.tell()
+    },
 
     /** A new connection: the server knows nothing about us yet, and will send all it knows. */
     greeted(hello: Extract<FromServer, { type: 'hello' }>, sameCampus: boolean) {
       chat = CHAT_MODES[hello.chat] ?? 'off'
+      ownRef = hello.ref
       // If it still holds, the server says so next.
       silencedUntil = 0
       here()
@@ -381,6 +449,8 @@ export function createCompany(link: Link) {
         pace = new Pace(PACE)
       }
       shelf.clear()
+      asked.clear()
+      unsure = false
       views = []
       alone = new Games()
       if (dressed || mine.where || mine.closed || !mine.listening) link.send(encodeProfile(mine))
@@ -390,9 +460,8 @@ export function createCompany(link: Link) {
     hear(message: FromServer) {
       switch (message.type) {
         case 'line': {
-          if (message.who === myId()) ownRef = message.ref
           const text = message.text === null ? CHAT_PHRASES[message.phrase] : tidy(message.text)
-          if (text) addLine({ id: message.id, from: message.who, name: nameOfId(message.who), text, reach: message.near ? 'near' : 'all', at: message.at, ref: message.ref })
+          if (text) addLine({ id: message.id, from: message.who, name: nameOfId(message.who, message.called), text, reach: message.near ? 'near' : 'all', at: message.at, ref: message.ref, mine: message.ref === ownRef })
           return true
         }
         case 'silenced':
@@ -419,10 +488,7 @@ export function createCompany(link: Link) {
           return true
         }
         case 'shelf':
-          if (message.key >= SHELVES) return true
-          if (message.bytes.length) shelf.set(message.key, message.bytes)
-          else shelf.delete(message.key)
-          shelved.tell(message.key, message.bytes, message.who === REFUSED ? -1 : message.who)
+          hearShelf(message.key, message.who, message.bytes)
           return true
       }
       return false
@@ -435,6 +501,11 @@ export function createCompany(link: Link) {
       checkAt = local + 200
       const now = link.now()
       lostAt = link.together() ? 0 : lostAt || local
+      // A page that nobody answers finds out soon, and is told what is on the tables when it comes back.
+      if (asked.size && !lostAt && local - askedAt > ANSWER_BY) {
+        asked.clear()
+        link.doubt?.()
+      }
       // Our place is gone by now, whatever was being played.
       if (views !== null && lostAt && local - lostAt > KEEP_PLACE) {
         views = null

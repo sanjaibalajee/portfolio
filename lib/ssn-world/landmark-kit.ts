@@ -98,6 +98,11 @@ export function lightPools(parent: THREE.Object3D, name: string, spots: [number,
 }
 
 let solid: THREE.MeshLambertMaterial | null = null
+let wet: THREE.MeshLambertMaterial | null = null
+/** A world that is starting makes its own, so that the last one can be put away at any time without taking them along. */
+export function freshMatter() {
+  solid = wet = null
+}
 
 /** One material for everything solid on a landmark: stone, paving, hedges, flowers, paint. */
 export function matter() {
@@ -129,11 +134,11 @@ export function matter() {
         totalEmissiveRadiance+=sheen+diffuseColor.rgb*vec3(1.,.74,.45)*vLamp;if(abs(vLook-5.)<.5)totalEmissiveRadiance+=diffuseColor.rgb*(.12+2.4*uNight);`)
   }
   material.customProgramCacheKey = () => 'landmark-matter'
-  material.addEventListener('dispose', () => (solid = null))
+  material.addEventListener('dispose', () => {
+    if (solid === material) solid = null
+  })
   return (solid = material)
 }
-
-let wet: THREE.MeshLambertMaterial | null = null
 
 /** Pool water: drifting ripples, sky on the surface at a low angle, the bottom's colour looking straight down. */
 export function pond() {
@@ -166,7 +171,9 @@ export function pond() {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=sheen;')
   }
   material.customProgramCacheKey = () => 'landmark-pond'
-  material.addEventListener('dispose', () => (wet = null))
+  material.addEventListener('dispose', () => {
+    if (wet === material) wet = null
+  })
   return (wet = material)
 }
 

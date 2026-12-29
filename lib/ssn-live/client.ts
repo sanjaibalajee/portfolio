@@ -1,10 +1,13 @@
 import * as THREE from 'three'
 import { indoors } from '../ssn-world/interior-room'
+import { saveCalled, savedCalled, spare } from '../ssn-world/my-name'
 import type { Remote, Stage, System } from '../ssn-world/stage'
 import { Clock } from './clock'
 import { createCompany, type Member } from './company'
+import { take } from './limits'
+import { readCalled } from './names'
 import {
-  AVOID_MOST, believable, BELIEVABLE, CAMPUS_CODE, campusCode, CLOSE, isParty, MY_ROOM, nameOf, PING_EVERY, readName, RIDES, SEEN_EVERY, SEND_EVERY, SETTLE, spareCampus, VERSION,
+  AVOID_MOST, believable, BELIEVABLE, CAMPUS_CODE, campusCode, CLOSE, isParty, MY_ROOM, PING_EVERY, nameOf, readName, RIDES, SEEN_EVERY, SEND_EVERY, SETTLE, shownName, spareCampus, VERSION,
   type Board, type Score,
 } from './protocol'
 import type { Social } from './social'
@@ -16,8 +19,8 @@ export type Live = System & {
   /** Everyone on campus, you included. */
   readonly online: number
   readonly status: 'off' | 'connecting' | 'on' | 'lost'
-  /** This visitor's own name, as an index, and packed avatar. */
-  readonly me: { name: number; look: number }
+  /** This visitor's made-up name, as an index, what they typed instead, or '', and packed avatar. */
+  readonly me: { name: number; called: string; look: number }
   /** The campus this visitor is on, for a link that brings friends to the same one. Empty until connected. */
   readonly campus: string
   submit: (board: Board, value: number) => void
@@ -101,9 +104,17 @@ function wantedName() {
   try {
     return readName(localStorage.getItem('ssn-name'))
   } catch {
-    return null
+    return spare.name
   }
 }
+
+/** The one typed on the way in. It has been through the rules once already, but storage is anyone's to write in. */
+function wantedCalled() {
+  const text = savedCalled()
+  if (text !== checked.text) checked = { text, called: readCalled(text).called }
+  return checked.called
+}
+let checked = { text: '', called: '' }
 
 /** The server's address, with an optional `?campus=` to land with friends. */
 function readEndpoint(endpoint: string) {
@@ -137,7 +148,13 @@ export function createLive(stage: Stage, endpoint: string): Live {
   const others = new Map<number, Other>()
   let wish = wantedName()
   let wishAt = 0
-  const me = { name: wish ?? 0, look: 0 }
+  /** The same for what was typed. */
+  let typed = wantedCalled()
+  /** What the server has been asked to call us and hasn't answered yet. */
+  let asking: string | null = null
+  /** A little stricter than the server's, so that a name we ask for isn't lost. */
+  const renames = { left: 3, at: local() }
+  const me = { name: wish ?? 0, called: typed, look: 0 }
   const tops = new Map<Board, { at: number; scores: Promise<Score[]> }>()
   const waiting = new Map<Board, number>()
   /** Scores sent so recently that they may not have arrived. */
@@ -197,7 +214,9 @@ export function createLive(stage: Stage, endpoint: string): Live {
   }
 
   const send = (data: string | Uint8Array<ArrayBuffer>) => {
-    if (socket?.readyState === 1) socket.send(data)
+    if (socket?.readyState !== 1) return false
+    socket.send(data)
+    return true
   }
 
   const enter = (board: Board, value: number) => {
@@ -211,13 +230,13 @@ export function createLive(stage: Stage, endpoint: string): Live {
     if (arrival.slot === slot) return
     const known = others.get(arrival.slot)
     if (known) remove(arrival.slot)
-    const { look, where, closed, listening, ref, state: { emote, again } } = arrival
+    const { called, look, where, closed, listening, ref, state: { emote, again } } = arrival
     const track = new Track()
     const id = arrival.name + 1
     const remote: Remote = {
-      id, name: nameOf(arrival.name), look, position: new THREE.Vector3(), yaw: 0, speed: 0, riding: null, emote: -1, emoteAt: stage.time - (isNew ? 0 : 60),
+      id, name: shownName(arrival.name, called), look, position: new THREE.Vector3(), yaw: 0, speed: 0, riding: null, emote: -1, emoteAt: stage.time - (isNew ? 0 : 60),
     }
-    const other: Other = { remote, track, emote: emote | (again << 4), look, where, closed, listening, member: { id, ref, look, where, closed, listening, at: null } }
+    const other: Other = { remote, track, emote: emote | (again << 4), look, where, closed, listening, member: { id, called, ref, look, where, closed, listening, at: null } }
     others.set(arrival.slot, other)
     if (arrival.placed) {
       track.push(arrival.state, at - arrival.age)
@@ -267,27 +286,55 @@ export function createLive(stage: Stage, endpoint: string): Live {
     online = 1
   }
 
-  const rename = (who: number, name: number) => {
+  /** Says so when we aren't called what we asked for, or not any more. */
+  const answered = (called: string, before: string) => {
+    const [asked, name] = [asking, shownName(me.name, called)]
+    asking = null
+    if (asked === null && before && !called) {
+      // Not to be brought back by the next visit.
+      saveCalled((typed = ''))
+      return tell(`a few people reported you, so you are ${name} again`, true)
+    }
+    if (!asked || called === asked) return
+    const first = called.replace(/ \d+$/, '')
+    tell(first !== called && asked.startsWith(first) ? `there is a ${asked} here already, so you are ${name}` : `that name didn't go through, so you are ${name} for now`, true)
+  }
+
+  const rename = (who: number, name: number, called: string) => {
     const other = others.get(who)
-    if (who === slot) me.name = name
-    if (!other) return company.peopleChanged()
+    if (who === slot) {
+      const before = me.called
+      Object.assign(me, { name, called })
+      company.renamedMe()
+      return answered(called, before)
+    }
+    if (!other) return
     const { remote } = other
     if (remotes.get(remote.id) === remote) remotes.delete(remote.id)
-    other.remote = { ...remote, id: name + 1, name: nameOf(name) }
-    other.member.id = name + 1
-    company.peopleChanged()
+    other.remote = { ...remote, id: name + 1, name: shownName(name, called) }
+    Object.assign(other.member, { id: name + 1, called })
+    company.renamed(other.member)
     if (other.track.placed) show(other)
   }
 
-  /** Asks for a new name if another has been picked. The server may say no by saying nothing. */
-  const askForName = () => {
-    if (local() < wishAt) return
+  const ask = (name: number, called: string) => {
+    asking = called
+    send(encodeName(name, called))
+  }
+
+  /** Asks for a new name if another has been picked or typed. */
+  const askForName = (atOnce = false) => {
+    if (!atOnce && local() < wishAt) return
     wishAt = local() + 1000
-    const wanted = wantedName()
-    if (wanted === wish || wanted === null) return
+    const [wanted, called] = [wantedName() ?? wish, wantedCalled()]
+    if ((wanted === wish && called === typed) || (slot >= 0 && !take(renames, local(), 0.045, 3))) return
+    // The one we wished for may have been taken, and we have got used to another.
+    const name = wanted === wish || wanted === null ? me.name : wanted
     wish = wanted
-    if (slot >= 0) send(encodeName(wanted))
-    else me.name = wanted
+    typed = called
+    if (slot >= 0) return ask(name, called)
+    Object.assign(me, { name, called })
+    company.renamedMe()
   }
 
   const hear = (message: FromServer) => {
@@ -312,6 +359,16 @@ export function createLive(stage: Stage, endpoint: string): Live {
         probes = 0
         probeAt = 0
         clock.restart()
+        // Before anything that would show us to the others.
+        renames.left = 3
+        asking = null
+        me.called = typed = wantedCalled()
+        if (typed && take(renames, local(), 0.045, 3)) ask(me.name, typed)
+        else if (!typed && savedCalled()) {
+          // They walked in before the page had its rules, and it wouldn't have passed.
+          saveCalled('')
+          tell(`that name didn't go through, so you are ${nameOf(me.name)} for now`, true)
+        }
         company.greeted(message, campus === greetedOn)
         greetedOn = campus
         for (const person of message.people) add(person, message.now, false)
@@ -346,10 +403,10 @@ export function createLive(stage: Stage, endpoint: string): Live {
       case 'best':
         tops.delete(message.board)
         if (message.slot === slot) tell('best on campus today', true)
-        else tell(BESTS[message.board](nameOf(message.name), message.value))
+        else tell(BESTS[message.board](shownName(message.name, message.called), message.value))
         break
       case 'renamed':
-        rename(message.slot, message.name)
+        rename(message.slot, message.name, message.called)
         break
       case 'bye':
         ended(message.code)
@@ -529,7 +586,11 @@ export function createLive(stage: Stage, endpoint: string): Live {
   }
 
   const company = createCompany({
-    send, now: () => (server ? clock.now() : Date.now()), together: () => slot >= 0, name: () => me.name, position: () => player.position, place: () => placeOf(indoors.id), locate: () => share(true),
+    send, now: () => (server ? clock.now() : Date.now()), together: () => slot >= 0, name: () => me.name, called: () => me.called, position: () => player.position, place: () => placeOf(indoors.id), locate(afresh) {
+      if (afresh) sentAny = false
+      share(true)
+    },
+    doubt: () => doubt(),
     campus: () => (slot >= 0 ? campus : ''), move,
     *members() {
       for (const { member } of others.values()) yield member
@@ -559,6 +620,8 @@ export function createLive(stage: Stage, endpoint: string): Live {
       return
     }
     if (!player.enabled) return rest()
+    // Whatever was typed on the way in, before anyone sees us.
+    if (!sentAny) askForName(true)
     if (player.emote >= 0 && player.emoteAt !== emoteAt) {
       emoteAt = player.emoteAt
       state.again = (state.again + 1) & 15

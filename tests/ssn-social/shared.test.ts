@@ -1,6 +1,7 @@
 /** What happens to a move the server never took: everybody ends up with the same board. */
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
+import type { WebSocket } from 'ws'
 import type { Social } from '../../lib/ssn-live/social'
 import { ChessTable, type Desk } from '../../lib/ssn-world/common-room-tables'
 import { freshGame, packGame } from '../../lib/ssn-world/common-room-chess'
@@ -18,8 +19,17 @@ let server: ReturnType<typeof startServer>
 let page: ReturnType<typeof actAsBrowser>
 let base = ''
 const worlds: ReturnType<typeof openWorld>[] = []
+/** In the order they were opened. */
+const sockets: WebSocket[] = []
 before(async () => {
   page = actAsBrowser()
+  globalThis.WebSocket = new Proxy(globalThis.WebSocket, {
+    construct(Real, [url]) {
+      const socket = new Real(url)
+      sockets.push(socket as unknown as WebSocket)
+      return socket
+    },
+  })
   server = startServer({ port: 0, host: '127.0.0.1' })
   base = `ws://127.0.0.1:${await server.ready}?campus=bcdfg2345`
   for (let i = 0; i < 2; i++) worlds.push(openWorld(base))
@@ -75,6 +85,39 @@ test('a move the server refuses is taken back, and the game goes on from the tru
   assert.deepEqual(mistaken.game.position.board, tables[1].game.position.board)
   assert.ok(mistaken.myTurn && mistaken.move(D2, D4), 'and can be played on')
   await until(() => tables[1].game.position.ply === 3)
+})
+
+test('a line that dies in the middle of a move, at once or without a word', { timeout: 40_000 }, async () => {
+  const [a, b] = worlds
+  const tables = worlds.map(({ live }) => new ChessTable(desk(live.social)))
+  const step = setInterval(() => tables.forEach(table => table.update(0)), 50)
+  tables.forEach((table, i) => {
+    table.shared.read()
+    table.sit(i as 0 | 1)
+  })
+  const agree = (ply: number) => {
+    const [white, black] = tables.map(({ game }) => [...packGame(game)].join())
+    return white === black && tables[0].game.position.ply === ply
+  }
+  const isBack = ({ live }: typeof a, had: number) => () => sockets.length > had && live.status === 'on'
+  try {
+    tables[0].again()
+    await until(() => agree(0))
+    assert.ok(tables[0].move(E2, E4))
+    sockets[0].terminate()
+    await until(isBack(a, 2), 10_000)
+    await until(() => agree(1), 2000)
+
+    // Still open as far as anyone can tell, with nothing getting through either way.
+    sockets[1].pause()
+    sockets[1].send = () => {}
+    assert.ok(tables[1].move(E7, E5))
+    await until(isBack(b, 3), 15_000)
+    await until(() => agree(2), 2000)
+  } finally {
+    clearInterval(step)
+    tables.forEach(table => table.dispose())
+  }
 })
 
 test('a refused shelf that was never written means an empty table', () => {

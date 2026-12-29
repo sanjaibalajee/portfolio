@@ -4,7 +4,7 @@ import { SEATS, type Board } from '../../lib/ssn-live/protocol'
 import { Room, type Keepsake, type Memory, type RoomLimits } from '../../lib/ssn-live/room'
 import { readServer, stillState, type Arrival, type FromServer, type State } from '../../lib/ssn-live/wire'
 
-export const arrival = (person: Partial<Arrival>): Arrival => ({ slot: 1, name: 1, look: 0, where: 0, closed: false, listening: true, placed: true, ref: 1, age: 0, state: stillState(), ...person })
+export const arrival = (person: Partial<Arrival>): Arrival => ({ slot: 1, name: 1, called: '', look: 0, where: 0, closed: false, listening: true, placed: true, ref: 1, age: 0, state: stillState(), ...person })
 export const at = (state: Partial<State>) => ({ ...stillState(), ...state })
 
 export function setUp(limits: Partial<RoomLimits> = {}, memory?: Memory) {

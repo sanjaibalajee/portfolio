@@ -26,14 +26,15 @@ export function Status({ world, ticker }: { world: World; ticker: Ticker }) {
     const waiting = now - seen.current.at < (seen.current.together ? 60_000 : 8_000)
     const company = !waiting ? 'just you' : { off: 'just you', connecting: seen.current.together ? 'reconnecting' : 'connecting', lost: seen.current.together ? 'reconnecting' : 'connecting', on: online > 1 ? `${online} here` : 'just you' }[status]
     write(top.current, `${hourOfDay(world.stage.air.hour)}${celsius === null ? '' : ` · ${Math.round(celsius)}°c`}`)
-    // On a narrow phone the end is cut off, and the weather is there to be seen anyway.
-    write(bottom.current, `${coins === null ? '' : `${coins} coins · `}${company} · ${words}`)
+    // Where it is too narrow for one line it breaks between two of these, never inside one.
+    const items = [...(coins === null ? [] : [`${coins} coins`]), company, words].map(item => item.replaceAll(' ', '\u00a0'))
+    write(bottom.current, items.join('\u00a0· '))
   }, 400)
 
   return (
-    <p className="text-xs max-[380px]:text-[11px] [@media(max-height:480px)]:text-[11px] [@media(min-width:400px)]:min-w-32 leading-[1.45] tabular-nums">
-      <span ref={top} className="block truncate font-semibold">&nbsp;</span>
-      <span ref={bottom} className="block truncate text-white/80">&nbsp;</span>
+    <p className="text-xs max-[380px]:text-[11px] [@media(max-height:480px)]:text-[11px] [@media(min-width:400px)]:min-w-[min(8rem,128px)] leading-[1.45] tabular-nums">
+      <span ref={top} className="block font-semibold">&nbsp;</span>
+      <span ref={bottom} className="block text-white/80">&nbsp;</span>
     </p>
   )
 }

@@ -19,5 +19,5 @@ export function Order({ world, ticker }: { world: World; ticker: Ticker }) {
     if (element.textContent !== text) element.textContent = text
     element.dataset.ready = String(order.ready)
   }, 250)
-  return <p ref={line} hidden className={`max-w-full truncate rounded-lg [@media(max-height:480px)]:max-w-49 px-3 py-1.5 text-xs data-[ready=true]:text-[#ffcf4a] ${glass}`} />
+  return <p ref={line} hidden className={`max-w-full rounded-lg leading-snug [@media(max-height:480px)]:max-w-[208px] px-3 py-1.5 text-xs data-[ready=true]:text-[#ffcf4a] ${glass}`} />
 }

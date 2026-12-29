@@ -5,6 +5,7 @@ import type { Campus, Point } from '@/lib/ssn-world/types'
 import type { World } from '@/lib/ssn-world'
 import { POPULAR, type Target } from './arrive'
 import { gamesOf } from './games-badge'
+import { placeNames, TALL, type Box, type Dot } from './map-names'
 import { coffeeOf, runOf } from './read'
 import { circleOf } from './social-read'
 
@@ -93,9 +94,10 @@ function dot(c: CanvasRenderingContext2D, x: number, y: number, radius: number, 
   c.strokeStyle = INK
   c.stroke()
 }
+const rim = (view: View, [x, z]: Point) => [Math.max(9, Math.min(view.width - 9, across(view, x))), Math.max(9, Math.min(view.height - 9, down(view, z)))] as const
 /** A ringed dot. Off the edge of the map, it waits at the rim. */
-function goal(c: CanvasRenderingContext2D, view: View, [x, z]: Point, colour: string) {
-  const [px, py] = [Math.max(9, Math.min(view.width - 9, across(view, x))), Math.max(9, Math.min(view.height - 9, down(view, z)))]
+function goal(c: CanvasRenderingContext2D, view: View, at: Point, colour: string) {
+  const [px, py] = rim(view, at)
   dot(c, px, py, 5.5, colour)
   c.beginPath()
   c.arc(px, py, 8.5, 0, 7)
@@ -103,13 +105,8 @@ function goal(c: CanvasRenderingContext2D, view: View, [x, z]: Point, colour: st
   c.stroke()
 }
 
-/** Everything that moves: the others, where you are off to, and you. */
-export function drawLive(c: CanvasRenderingContext2D, world: World, view: View, heading: number) {
-  const { player, remotes } = world.stage
-  const hiding = gamesOf(world)?.hiding
-  for (const { id, position } of remotes.values()) if (!hiding?.has(id)) dot(c, across(view, position.x), down(view, position.z), 3.5, '#7fd0ff')
-  const run = runOf(world)
-  if (run && run.phase !== 'break') goal(c, view, run.room.at, GOLD)
+/** What a name may lie over: the way you are taking, and the others. */
+function drawUnder(c: CanvasRenderingContext2D, world: World, view: View) {
   const { route } = world.walker
   if (route?.journey) {
     c.beginPath()
@@ -117,8 +114,20 @@ export function drawLive(c: CanvasRenderingContext2D, world: World, view: View, 
     c.lineWidth = 2.5
     c.strokeStyle = PALE
     c.stroke()
-    goal(c, view, route.journey.goal, PALE)
   }
+  const hiding = gamesOf(world)?.hiding
+  for (const { id, position } of world.stage.remotes.values()) if (!hiding?.has(id)) dot(c, across(view, position.x), down(view, position.z), 3.5, '#7fd0ff')
+}
+/** Where you are off to. */
+function goalsOf(world: World): [Point, string][] {
+  const run = runOf(world)
+  const journey = world.walker.route?.journey
+  return [...(run && run.phase !== 'break' ? [[run.room.at, GOLD] as [Point, string]] : []), ...(journey ? [[journey.goal, PALE] as [Point, string]] : [])]
+}
+/** Where you are off to, and you. */
+function drawOver(c: CanvasRenderingContext2D, world: World, view: View, heading: number) {
+  const { player } = world.stage
+  for (const [at, colour] of goalsOf(world)) goal(c, view, at, colour)
 
   c.save()
   c.translate(across(view, player.position.x), down(view, player.position.z))
@@ -137,6 +146,12 @@ export function drawLive(c: CanvasRenderingContext2D, world: World, view: View, 
   c.restore()
 }
 
+/** Everything that moves: the others, where you are off to, and you. */
+export function drawLive(c: CanvasRenderingContext2D, world: World, view: View, heading: number) {
+  drawUnder(c, world, view)
+  drawOver(c, world, view, heading)
+}
+
 /** Popular places get their names on the map first, and the rest wherever there is still room. */
 const rank = ({ id }: Spot) => (POPULAR.indexOf(id) + 1 || 99)
 
@@ -151,8 +166,8 @@ export function createChart(canvas: HTMLCanvasElement, campus: Campus, spots: Sp
   const ranked = [...spots].sort((a, b) => rank(a) - rank(b))
   const font = `11px ${getComputedStyle(canvas).fontFamily}`
   const widths = new Map<string, number>()
-  /** Where the names ended up: left, top and width of each, to be tapped. */
-  const names = new Map<Spot, readonly [number, number, number]>()
+  /** Where the names ended up, to be tapped. */
+  const names = new Map<Spot, Box>()
   const fingers = new Map<number, { x: number; y: number }>()
   let [ratio, least, heading, travelled, spread, since] = [1, 0, 0, 0, 0, 0]
   let isSharp = false
@@ -160,25 +175,26 @@ export function createChart(canvas: HTMLCanvasElement, campus: Campus, spots: Sp
   let picked: Pick | null = null
   let pointed: Spot | null = null
 
-  /** Under the buttons in the corner, or under the arrow that is you: a name there can't be read. */
-  const covered = (left: number, top: number, width: number) => {
-    if (left + width > view.width - (world ? 164 : 112) && top < 58) return true
-    if (!world) return false
+  /** Under the buttons in the corner, or under the arrow that is you and where you are off to: a name there can't be read. */
+  const taken = (): Box[] => {
+    const wide = world ? 164 : 112
+    const buttons: Box = { left: view.width - wide, top: 0, width: wide, height: 58 }
+    if (!world) return [buttons]
     const { x, z } = world.stage.player.position
-    const [px, py] = [across(view, x), down(view, z)]
-    return left < px + 12 && left + width > px - 12 && top < py + 12 && top + 15 > py - 12
+    const round = (px: number, py: number, radius: number): Box => ({ left: px - radius, top: py - radius, width: radius * 2, height: radius * 2 })
+    return [buttons, round(across(view, x), down(view, z), 12), ...goalsOf(world).map(([at]) => round(...rim(view, at), 10))]
   }
-  const label = (c: CanvasRenderingContext2D, text: string, x: number, y: number, strong: boolean) => {
+  const widthOf = (c: CanvasRenderingContext2D, text: string) => {
     let width = widths.get(text)
     if (width === undefined) widths.set(text, width = Math.ceil(c.measureText(text).width) + 8)
-    const [left, top] = [Math.max(2, Math.min(view.width - width - 2, x - width / 2)), y + 7]
-    if (!strong && covered(left, top, width)) return null
-    if (!strong) for (const [l, t, w] of names.values()) if (left < l + w + 3 && l < left + width + 3 && Math.abs(top - t) < 17) return null
-    c.fillStyle = strong ? '#fff' : 'rgb(15 20 24 / .78)'
-    c.fillRect(left, top, width, 15)
+    return width
+  }
+  const label = (c: CanvasRenderingContext2D, text: string, { left, top, width }: Box, strong: boolean) => {
+    // Somebody's dot may be under it, and must not show through.
+    c.fillStyle = strong ? '#fff' : 'rgb(15 20 24 / .94)'
+    c.fillRect(left, top, width, TALL)
     c.fillStyle = strong ? INK : '#fff'
     c.fillText(text, left + 4, top + 11)
-    return [left, top, width] as const
   }
   const draw = () => {
     if (!context || !view.width) return
@@ -192,24 +208,28 @@ export function createChart(canvas: HTMLCanvasElement, campus: Campus, spots: Sp
     const chosen = picked?.target
     c.font = font
     names.clear()
-    const strong = (spot: Spot) => spot === pointed || (chosen?.kind === 'place' && chosen.id === spot.id)
-    for (const spot of ranked) dot(c, across(view, spot.middle[0]), down(view, spot.middle[1]), strong(spot) ? 6 : 4.5, strong(spot) ? '#fff' : GOLD)
-    for (const last of [false, true]) {
-      for (const spot of ranked) {
-        if (strong(spot) !== last) continue
-        const [x, y] = [across(view, spot.middle[0]), down(view, spot.middle[1])]
-        if (x < 0 || y < 0 || x > view.width || y > view.height) continue
-        const box = label(c, spot.label, x, y, last)
-        if (box) names.set(spot, box)
-      }
-    }
+    if (world) drawUnder(c, world, view)
+    const seen = ranked.flatMap(spot => {
+      const [x, y] = [across(view, spot.middle[0]), down(view, spot.middle[1])]
+      const strong = spot === pointed || (chosen?.kind === 'place' && chosen.id === spot.id)
+      return x < 0 || y < 0 || x > view.width || y > view.height ? [] : [{ spot, x, y, strong, radius: strong ? 6 : 4.5, width: widthOf(c, spot.label) }]
+    })
+    for (const { x, y, radius, strong } of seen) dot(c, x, y, radius, strong ? '#fff' : GOLD)
+    const dots: Dot[] = seen.map(({ x, y, radius }) => ({ x, y, radius: radius + 1 }))
+    placeNames(seen, dots, taken(), view).forEach((at, i) => {
+      if (!at) return
+      const { spot, strong } = seen[i]
+      label(c, spot.label, at, strong)
+      names.set(spot, at)
+    })
     if (picked && chosen?.kind !== 'place') {
       const friend = chosen?.kind === 'person' ? world?.stage.remotes.get(chosen.id)?.position : null
       const at: Point = friend ? [friend.x, friend.z] : picked.at
+      const width = widthOf(c, picked.target.label)
       goal(c, view, at, '#fff')
-      label(c, picked.target.label, across(view, at[0]), down(view, at[1]) + 4, true)
+      label(c, picked.target.label, { left: Math.max(2, Math.min(view.width - width - 2, across(view, at[0]) - width / 2)), top: down(view, at[1]) + 11, width, height: TALL }, true)
     }
-    if (world) drawLive(c, world, view, heading)
+    if (world) drawOver(c, world, view, heading)
   }
   const sharpen = () => {
     const c = sharp.getContext('2d')
@@ -260,7 +280,7 @@ export function createChart(canvas: HTMLCanvasElement, campus: Campus, spots: Sp
       if (away < near) [best, near] = [spot, away]
     }
     if (best) return best
-    for (const [spot, [left, top, width]] of names) if (x >= left - 2 && x <= left + width + 2 && y >= top - 3 && y <= top + 18) return spot
+    for (const [spot, { left, top, width }] of names) if (x >= left - 2 && x <= left + width + 2 && y >= top - 3 && y <= top + 18) return spot
     return null
   }
   const tap = (x: number, y: number, near: number) => {

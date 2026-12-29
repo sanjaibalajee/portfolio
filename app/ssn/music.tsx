@@ -147,7 +147,7 @@ export default function Music({ world, social }: SheetProps) {
 
   const picks = chip?.picks?.flatMap(id => shelf.get(id) ?? [])
   const shown: Found | null = chip?.picks
-    ? { words: chip.name, tracks: picks?.length ? picks : null, note: view.trouble ? "can't reach apple right now." : 'fetching…' }
+    ? { words: chip.name, tracks: picks?.length ? picks : null, note: shelf.trouble === 'busy' ? 'apple is busy. they turn up here in a minute.' : shelf.trouble ? "can't reach apple right now." : 'fetching…' }
     : (chip?.query ?? words.trim()).length < 2 ? null : found
 
   const now = view.playing ? shelf.get(view.playing.track) : undefined
@@ -166,7 +166,7 @@ export default function Music({ world, social }: SheetProps) {
           <div className="min-w-0 flex-1">
             <p className="text-xs text-[#ffcf4a]">{view.together ? 'on now, for everyone' : 'on now'}</p>
             {now ? <Names track={now} by={view.playing?.by ?? ''} />
-              : <p className="text-white/75">{view.trouble === 'off' ? 'music is switched off for now.' : view.trouble ? "can't reach apple. nothing else is broken." : now === null ? "this one can't be played here." : 'tuning up…'}</p>}
+              : <p className="text-white/75">{view.trouble === 'off' ? 'music is switched off for now.' : view.trouble === 'busy' ? 'apple is busy. the songs we know still play.' : view.trouble ? "can't reach apple. nothing else is broken." : now === null ? "this one can't be played here." : 'tuning up…'}</p>}
             {now && <Apple track={now} />}
           </div>
         </div>

@@ -7,9 +7,9 @@ import type { KeyId } from '@/lib/ssn-world/controls-keys'
 import { buzz, handling, onHandling, plainHandling, SIZES } from '@/lib/ssn-world/controls-settings'
 import { recall, remember } from '@/lib/ssn-world/memory'
 import type { Happenings, View } from '@/lib/ssn-world/stage'
-import { act, brace, doingOf, getUp, isSport, layersOf, lendHands, stop, wayOut, type Doing } from './doing'
+import { act, brace, doingOf, getUp, isSport, layersOf, lendHands, racing, stop, wayOut, type Doing } from './doing'
 import { setLayers } from './hands'
-import { Cap, CapInline, useHands } from './keys'
+import { CapInline, useHands } from './keys'
 import { pressOnce, pressWhen } from './press'
 import { scoreOf } from './read'
 import { VIEW_NAMES, VIEW_NOTES } from './settings'
@@ -65,6 +65,8 @@ export function Controls({ world, ticker, view, photo, busy, emoting, onEmoting,
   const [doing, setDoing] = useState<Doing>('walk')
   const [hurry, setHurry] = useState(true)
   const [out, setOut] = useState('')
+  /** On a cycle that is part of a game: getting off it leaves the race, on that key and in those words. */
+  const [race, setRace] = useState(false)
   const prompt = useRef<HTMLButtonElement>(null)
   const words = useRef<HTMLSpanElement>(null)
   const since = useRef(0)
@@ -103,6 +105,7 @@ export function Controls({ world, ticker, view, photo, busy, emoting, onEmoting,
     // Walking somewhere has a button of its own, with the same key on it.
     const way = !touch && world.walker.journey ? '' : wayOut(world, now)
     if (way !== out) setOut(way)
+    if (racing(world) !== race) setRace(!race)
     setLayers(layersOf(world, photo))
     const { speed, fingers } = brace(world, now, touch && hurry)
     const { dataset } = document.documentElement
@@ -122,6 +125,8 @@ export function Controls({ world, ticker, view, photo, busy, emoting, onEmoting,
   const side = left ? 'left' : 'right'
   const spot = ([across, up]: readonly [number, number]): React.CSSProperties => ({ [side]: across, bottom: up })
   const layout = short ? FLAT : ARC
+  const scale = Math.min(SIZES[size], short ? 1.08 : 2)
+  // In pixels all through, like the distances between them: with large text on, rounder buttons would lie over each other. Their size has a setting of its own.
   // The emotes lie over the other small ones, which step out from under them.
   const has = emoting && touch ? ROUND[doing].filter(each => each === 'emotes') : ROUND[doing]
   const circle = `absolute rounded-full active:bg-[#ffcf4a] active:text-neutral-950`
@@ -132,9 +137,9 @@ export function Controls({ world, ticker, view, photo, busy, emoting, onEmoting,
   return (
     <>
       <Stick world={world} />
-      {touch && !gone && doing === 'walk' && <FirstThumbs world={world} ticker={ticker} />}
-      <div style={touch ? { [side]: `var(--${side})`, bottom: 'calc(var(--bottom) + 10px)', scale: String(Math.min(SIZES[size], short ? 1.08 : 2)), transformOrigin: `bottom ${side}` } : undefined}
-        className={`${touch ? 'absolute size-0' : 'pointer-events-none absolute inset-x-0 bottom-[calc(var(--bottom)+66px)] flex justify-center gap-2 px-4'} ${gone ? 'invisible!' : ''}`}>
+      {touch && !gone && doing === 'walk' && <FirstThumbs world={world} ticker={ticker} above={(layout.jump[1] + 60) * scale + 10} />}
+      <div style={touch ? { [side]: `var(--${side})`, bottom: 'calc(var(--bottom) + 10px)', scale: String(scale), transformOrigin: `bottom ${side}` } : undefined}
+        className={`${touch ? 'absolute z-10 size-0' : 'pointer-events-none absolute inset-x-0 bottom-[calc(var(--bottom)+2.5rem+26px)] flex justify-center gap-2 px-4'} ${gone ? 'invisible!' : ''}`}>
         {/* On a pitch the timing is the game, so it acts on the way down. Lifting the thumb, or losing it, is heard by the games themselves, so holding for power works from here too. */}
         <button ref={prompt} hidden data-prompt type="button" aria-keyshortcuts="E" onMouseDown={event => event.preventDefault()}
           {...pressWhen(isSport(doing), () => {
@@ -143,7 +148,7 @@ export function Controls({ world, ticker, view, photo, busy, emoting, onEmoting,
           })}
           style={touch ? { ...spot([0, 0]), backgroundImage: 'linear-gradient(to top, #ff9d3c var(--power, 0%), transparent var(--power, 0%))' } : undefined}
           className={`pointer-events-auto bg-[#ffcf4a] font-semibold text-neutral-950 shadow-[0_2px_14px_rgb(0_0_0/.35)] ${focus} ${gone ? 'invisible' : ''} ${touch
-            ? 'absolute h-21 w-28 touch-none content-center rounded-[26px] px-2 text-center text-[13px] leading-[1.2] [overflow-wrap:anywhere] active:scale-95 data-power:scale-105'
+            ? 'absolute h-[84px] w-[112px] touch-none content-center rounded-[26px] px-2 text-center text-[13px] leading-[1.2] [overflow-wrap:anywhere] active:scale-95 data-power:scale-105'
             : 'min-h-11 touch-manipulation rounded-lg px-4 text-sm transition-colors hover:bg-[#ffdd80]'}`}>
           <span className="inline-flex items-center justify-center gap-2">
             {(doing === 'cricket' || doing === 'football' || doing === 'pong') && <CapInline id="strike" dark />}
@@ -154,25 +159,25 @@ export function Controls({ world, ticker, view, photo, busy, emoting, onEmoting,
           <button type="button" aria-keyshortcuts="X" onClick={event => {
             letGo(event)
             stop(world)
-          }} className={`pointer-events-auto flex min-h-11 items-center gap-2 rounded-lg px-3.5 text-sm hover:bg-black/85 ${glass} ${focus}`}><CapInline id="stop" />{out}</button>
+          }} className={`pointer-events-auto flex min-h-11 items-center gap-2 rounded-lg px-3.5 text-sm hover:bg-black/85 ${glass} ${focus}`}><CapInline id={race && doing === 'ride' ? 'leave' : 'stop'} />{out}{race && doing === 'ride' && ' the race'}</button>
         )}
         {touch && !gone && (
           <>
-            {has.includes('jump') && <button type="button" aria-label="jump" {...pressOnce(() => world.walker.hop())} style={spot(layout.jump)} className={`${marked} size-15`}><ArrowUp size={22} aria-hidden="true" />jump</button>}
-            {has.includes('bell') && <button type="button" aria-label="ring the bell" {...pressOnce(() => world.walker.hop())} style={spot(layout.jump)} className={`${marked} size-15`}><Bell size={20} aria-hidden="true" />bell</button>}
-            {has.includes('stand') && <button type="button" onClick={() => getUp(world)} style={spot(layout.jump)} className={`${small} size-15 text-[11px] font-semibold leading-tight`}>get up</button>}
+            {has.includes('jump') && <button type="button" aria-label="jump" {...pressOnce(() => world.walker.hop())} style={spot(layout.jump)} className={`${marked} size-[60px]`}><ArrowUp size={22} aria-hidden="true" />jump</button>}
+            {has.includes('bell') && <button type="button" aria-label="ring the bell" {...pressOnce(() => world.walker.hop())} style={spot(layout.jump)} className={`${marked} size-[60px]`}><Bell size={20} aria-hidden="true" />bell</button>}
+            {has.includes('stand') && <button type="button" onClick={() => getUp(world)} style={spot(layout.jump)} className={`${small} size-[60px] text-[11px] font-semibold leading-tight`}>get up</button>}
             {has.includes('run') && (
-              <button type="button" aria-pressed={hurry} aria-label="always run" onClick={() => setHurry(!hurry)} style={spot(layout.emotes)} className={`${marked} size-12 ${hurry ? 'text-[#ffcf4a]' : ''}`}><ChevronsRight size={18} aria-hidden="true" />run</button>
+              <button type="button" aria-pressed={hurry} aria-label="always run" onClick={() => setHurry(!hurry)} style={spot(layout.emotes)} className={`${marked} size-[48px] ${hurry ? 'text-[#ffcf4a]' : ''}`}><ChevronsRight size={18} aria-hidden="true" />run</button>
             )}
-            {has.includes('emotes') && <Emotes open={emoting} onOpen={onEmoting} onPick={onEmote} left={left} style={spot(layout.emotes)} className={`${circle} size-12`} />}
-            {has.includes('leave') && <button type="button" onClick={() => stop(world)} style={spot(has.includes('view') ? layout.emotes : layout.view)} className={`${small} size-12 text-[11px] font-semibold leading-tight`}>{out}</button>}
+            {has.includes('emotes') && <Emotes open={emoting} onOpen={onEmoting} onPick={onEmote} left={left} style={spot(layout.emotes)} className={`${circle} size-[48px]`} />}
+            {has.includes('leave') && <button type="button" onClick={() => stop(world)} style={spot(has.includes('view') ? layout.emotes : layout.view)} className={`${small} size-[48px] text-[11px] font-semibold leading-tight`}>{out}</button>}
             {has.includes('view') && (
-              <button type="button" aria-label={`view: ${VIEW_NAMES[view]}, ${VIEW_NOTES[view]}. change it`} onClick={onView} style={spot(layout.view)} className={`${marked} size-12`}><span className="font-normal">view</span>{VIEW_NAMES[view]}</button>
+              <button type="button" aria-label={`view: ${VIEW_NAMES[view]}, ${VIEW_NOTES[view]}. change it`} onClick={onView} style={spot(layout.view)} className={`${marked} size-[48px]`}><span className="font-normal">view</span>{VIEW_NAMES[view]}</button>
             )}
           </>
         )}
       </div>
-      {!touch && !gone && <Hints key={doing} doing={doing} />}
+      {!touch && !gone && <Hints key={`${doing} ${race}`} doing={doing} race={race} />}
       <style>{`
         html[data-sport] [data-semester]{display:none}
         [data-thin]{transition:opacity .35s}
@@ -197,13 +202,13 @@ const HINTS: Partial<Record<Doing, [KeyId, string][]>> = {
   pong: [['strike', 'hit it as it reaches you'], ['stop', 'leave']],
   chase: [['run', 'run'], ['leave', 'leave the game']],
 }
-function Hints({ doing }: { doing: Doing }) {
+function Hints({ doing, race }: { doing: Doing; race: boolean }) {
   const [on, setOn] = useState(true)
   useEffect(() => {
     const timer = setTimeout(() => setOn(false), 7000)
     return () => clearTimeout(timer)
   }, [])
-  const hints = HINTS[doing]
+  const hints = HINTS[doing]?.map((hint): [KeyId, string] => (race && hint[0] === 'stop' ? ['leave', 'leave the race'] : hint))
   if (!hints) return null
   return (
     <ul data-hints className={`pointer-events-none absolute bottom-[calc(var(--bottom)+12px)] left-[var(--left)] grid gap-1.5 rounded-xl bg-[#0f1418]/70 p-3 text-xs transition-opacity duration-700 ${on ? 'opacity-100' : 'opacity-0'}`}>
@@ -213,7 +218,7 @@ function Hints({ doing }: { doing: Doing }) {
 }
 
 /** On a first visit by phone: which thumb does what. Each goes for good once that thumb has done it. */
-function FirstThumbs({ world, ticker }: { world: World; ticker: Ticker }) {
+function FirstThumbs({ world, ticker, above }: { world: World; ticker: Ticker; /** How far up the buttons on the other side reach, in pixels. */ above: number }) {
   const [known, setKnown] = useState(() => recall('thumbs-known', false, (value): value is boolean => typeof value === 'boolean'))
   const [walked, setWalked] = useState(false)
   const [looked, setLooked] = useState(false)
@@ -232,7 +237,7 @@ function FirstThumbs({ world, ticker }: { world: World; ticker: Ticker }) {
   return (
     <>
       <p className={`${words} bottom-[calc(var(--bottom)+142px)] ${left ? 'right-[calc(var(--right)+4px)]' : 'left-[calc(var(--left)+4px)]'} ${walked ? 'opacity-0' : ''}`}>push to walk</p>
-      <p className={`${words} ${left ? 'left-[calc(var(--left)+4px)]' : 'right-[calc(var(--right)+4px)]'} bottom-[calc(var(--bottom)+180px)] [@media(max-height:480px)]:bottom-[calc(var(--bottom)+56px)] [@media(max-height:480px)]:left-1/2 [@media(max-height:480px)]:right-auto [@media(max-height:480px)]:-translate-x-1/2 ${looked ? 'opacity-0' : ''}`}>drag elsewhere to look</p>
+      <p style={{ '--above': `${Math.round(above + 14)}px` } as React.CSSProperties} className={`${words} ${left ? 'left-[calc(var(--left)+4px)]' : 'right-[calc(var(--right)+4px)]'} bottom-[calc(var(--bottom)+var(--above))] [@media(max-height:480px)]:bottom-[calc(var(--bottom)+56px)] [@media(max-height:480px)]:left-1/2 [@media(max-height:480px)]:right-auto [@media(max-height:480px)]:-translate-x-1/2 ${looked ? 'opacity-0' : ''}`}>drag elsewhere to look</p>
     </>
   )
 }
@@ -254,14 +259,14 @@ export function Way({ world, ticker }: { world: World; ticker: Ticker }) {
   })
   if (!label) return null
   return (
-    <div role="group" aria-label={`walking to ${label}`} className={`pointer-events-auto flex h-11 max-w-full items-center gap-2 rounded-lg pl-2.5 text-xs [@media(max-height:480px)]:max-w-52 ${glass}`}>
+    <div role="group" aria-label={`walking to ${label}`} className={`pointer-events-auto flex min-h-11 max-w-full items-center gap-2 rounded-lg pl-2.5 text-xs [@media(max-height:480px)]:max-w-52 ${glass}`}>
       <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full bg-[#dff3ff] text-neutral-950"><span ref={arrow} className="grid"><Navigation size={13} fill="currentColor" /></span></span>
-      <span className="min-w-0 truncate font-semibold">{label}</span>
+      <span className="min-w-0 py-1 font-semibold leading-snug [overflow-wrap:anywhere]">{label}</span>
       <span ref={metres} className="shrink-0 tabular-nums text-white/80" />
       <button type="button" aria-label="stop walking there" onClick={event => {
         letGo(event)
         world.walker.stay()
-      }} className={`relative grid size-11 shrink-0 touch-manipulation place-items-center rounded-lg text-white/75 hover:text-white ${focus}`}><X size={16} aria-hidden="true" /><Cap id="stop" /></button>
+      }} className={`flex h-11 min-w-11 shrink-0 touch-manipulation items-center justify-center gap-1.5 rounded-lg px-2 text-white/75 hover:text-white ${focus}`}><X size={16} aria-hidden="true" /><CapInline id="stop" /></button>
     </div>
   )
 }

@@ -1,5 +1,6 @@
+import { atOnce } from './bit-by-bit'
 import { random } from './geo'
-import { sample, STROLL, walkways, type Door, type Route, type Site } from './paths'
+import { findWalkways, sample, STROLL, type Door, type Route, type Site } from './paths'
 import { ACT, gait, POSTURE } from './people-acts'
 import { choose, dayPlan, type DayKind, type Plan, type Want } from './people-day'
 import type { Role } from './people-looks'
@@ -119,10 +120,10 @@ const blank = (id: number): Agent => ({
  * Everybody on campus who is not the player: who is out, where they are going and how they get there.
  * Knows nothing about drawing, so it can be run for an hour in a test.
  */
-export function createCrowd(site: CrowdSite, seats: readonly Seat[], seed = 4021) {
+export function* startCrowd(site: CrowdSite, seats: readonly Seat[], seed = 4021) {
   const quota = QUOTA[site.tier]
   const next = random(seed)
-  const ways = walkways(site)
+  const ways = yield* findWalkways(site)
   const agents = Array.from({ length: quota.walk + quota.scene + quota.guest + CAST[site.tier] }, (_, id) => blank(id))
   const groups: Group[] = []
   let people = agents.length
@@ -152,8 +153,10 @@ export function createCrowd(site: CrowdSite, seats: readonly Seat[], seed = 4021
     const [fx, fz] = [Math.sin(shop.yaw), Math.cos(shop.yaw)]
     for (const [out, along] of [[5.5, -3], [7, 2.6]]) spot(shop.x + fx * out - fz * along, shop.z + fz * out + fx * along, 'food', 'eat', [ACT.eat, ACT.sip, ACT.chat, ACT.eat, ACT.laugh])
   }
+  yield
   for (const [x, z] of BUS_STOPS) for (const shift of [-2.5, 2.5]) spot(x + shift, z + shift * 0.4, 'bus', 'bus', [ACT.phone, ACT.watch, ACT.none, ACT.folded, ACT.chat])
   for (let k = 0; k < 9; k++) {
+    yield
     const angle = (k / 9) * TAU + 0.35
     spot(TOWER[0] + Math.cos(angle) * (STROLL + 1.9), TOWER[1] + Math.sin(angle) * (STROLL + 1.9), 'tower', 'knot', [ACT.chat, ACT.laugh, ACT.phone, ACT.folded, ACT.hips, ACT.chat])
   }
@@ -161,8 +164,10 @@ export function createCrowd(site: CrowdSite, seats: readonly Seat[], seed = 4021
     const angle = (k / 4) * TAU + 0.5
     spot(GARDEN[0] + Math.cos(angle) * 17.4, GARDEN[1] + Math.sin(angle) * 17.4, 'garden', 'knot', [ACT.chat, ACT.phone, ACT.laugh, ACT.pocket])
   }
+  yield
   for (const [x, z] of GROUNDS) for (const shift of [-4, 4]) spot(x + shift, z, 'grounds', 'match', [ACT.folded, ACT.hips, ACT.chat, ACT.watch, ACT.cheer])
 
+  yield
   // A few doors stand on paths that lead nowhere on the map. Looking for a way out of one takes the longest of all.
   const joined = new Set<number>()
   for (const from = [ways.nearest(TOWER[0], TOWER[1])]; from.length;) {
@@ -193,6 +198,7 @@ export function createCrowd(site: CrowdSite, seats: readonly Seat[], seed = 4021
     return found
   }
 
+  yield
   const walkers = agents.slice(0, quota.walk)
   for (let taken = 0; taken < walkers.length;) {
     const roll = next()
@@ -219,7 +225,9 @@ export function createCrowd(site: CrowdSite, seats: readonly Seat[], seed = 4021
     redress(rounds.members[0], 'guard')
   }
 
+  yield
   const scenes = createScenes(agents.slice(quota.walk, quota.walk + quota.scene), site, seats, redress, next)
+  yield
   const guests = agents.slice(quota.walk + quota.scene, quota.walk + quota.scene + quota.guest)
   const rhythm = createRhythm(agents.slice(quota.walk + quota.scene + quota.guest), site, ways.doors, redress)
   const spare = [...guests].reverse()
@@ -645,4 +653,6 @@ export function createCrowd(site: CrowdSite, seats: readonly Seat[], seed = 4021
     },
   }
 }
+/** The same in one go. */
+export const createCrowd = (site: CrowdSite, seats: readonly Seat[], seed?: number) => atOnce(startCrowd(site, seats, seed))
 export type Crowd = ReturnType<typeof createCrowd>

@@ -130,7 +130,7 @@ test('walking with someone keeps up, and any push of your own ends it', async ()
 
 test('muting hides their words, their distance and the way to them', async () => {
   const { company, other, run } = await meet()
-  company.mute({ id: 2, name: 'brave auto' })
+  company.mute({ ref: 2000, name: 'brave auto' })
   other.say('can you hear me', 'all')
   run(0.2)
   assert.equal(company.bubbles.length, 0)

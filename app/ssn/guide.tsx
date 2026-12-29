@@ -9,6 +9,8 @@ import { PANELS } from './panels'
 import { focus } from './ui'
 
 const LINK = `underline underline-offset-2 ${focus}`
+/** Room for a thumb without pushing the lines apart. */
+const TALL = 'in-data-[hands=touch]:py-3.5'
 const ICONS: Record<string, LucideIcon> = { jump: ArrowUp, emotes: Hand, map: MapIcon, goto: MapPin, menu: Menu, leave: ArrowLeft, chat: MessageCircle, photo: Camera }
 /** Buttons that are words on the screen, drawn here as the same words. */
 const WORDS: Record<string, string> = { view: 'fpp', walk: 'w a s d', semester: 'sem 1', status: '9:40', look: 'drag' }
@@ -75,7 +77,7 @@ export function Guide({ touch }: { touch: boolean }) {
           an unofficial model, made by a former student from map data and photos. not affiliated with the college. the trees are guesses.
         </p>
         <p className="mt-3 text-white/65">
-          map data © <a className={LINK} href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL). buildings, trees and ground traced from Esri World Imagery. weather from <a className={LINK} href="https://open-meteo.com/">open-meteo</a>.
+          map data © <a className={`${LINK} ${TALL}`} href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL). buildings, trees and ground traced from Esri World Imagery. weather from <a className={`${LINK} ${TALL}`} href="https://open-meteo.com/">open-meteo</a>.
         </p>
       </section>
     </>

@@ -97,3 +97,15 @@ test('nothing starts while a room is got ready, but a room that hangs is not wai
   assert.equal(await at(19_300, true), true)
   assert.deepEqual(started, ['live', 'people'])
 })
+
+test('whoever asked for a part that is still coming down hears at once that the world has gone, and no timer is left', async () => {
+  const late = createLate([{ name: 'live', fetch: () => new Promise(() => {}), start: () => {} }, { name: 'music', after: 'live', fetch: () => new Promise(() => {}), start: () => {} }], () => true, 60_000)
+  const answers = Promise.all([late.want('live'), late.want('music')])
+  await tick()
+  const timers = () => process.getActiveResourcesInfo().filter(name => name === 'Timeout').length
+  const running = timers()
+  late.dispose()
+  assert.deepEqual(await Promise.race([answers, tick(30)]), [false, false])
+  await tick(40)
+  assert.equal(timers(), running - 2)
+})

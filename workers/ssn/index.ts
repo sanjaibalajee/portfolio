@@ -1,8 +1,10 @@
+import { networkOf } from '../../lib/ssn-live/address'
 import { Boards, isBoard, type BoardsState } from '../../lib/ssn-live/boards'
 import { Lobby, type Listing } from '../../lib/ssn-live/lobby'
 import { CAMPUS_CODE, CLOSE, isParty, PER_ADDRESS, readAvoid, readChatMode, readName, SEATS, SWEEP_EVERY, UNREAD, VERSION, type Board, type Score } from '../../lib/ssn-live/protocol'
 import { Room, type Keepsake, type Memory, type Person, type Seat } from '../../lib/ssn-live/room'
 import { encodeBye } from '../../lib/ssn-live/wire'
+import { ask } from './ask'
 import { confess, type ConfessEnv } from './confessions'
 
 export { SsnConfessions } from './confessions'
@@ -16,7 +18,7 @@ interface Env extends ConfessEnv {
   ALLOWED_ORIGINS: string
   /** 'on' for free text, 'phrases' for only the ready-made lines, 'off' for neither. Unset means 'phrases'. */
   SSN_CHAT?: string
-  /** Optional secret mixed into address hashes. */
+  /** Secret mixed into address hashes. Without it the confession board takes no free text. */
   ADDRESS_SALT?: string
 }
 
@@ -35,9 +37,7 @@ const boardAsks = new Map<Board, Promise<string>>()
 
 /** A short hash that changes daily, so nothing kept anywhere can be tied back to an address. */
 async function hashAddress(address: string, env: Env) {
-  // One household or phone holds a whole /64 of IPv6 addresses.
-  const place = address.includes(':') ? address.split(':').slice(0, 4).join(':') : address
-  const text = `${env.ADDRESS_SALT ?? 'ssn'}:${new Date().toISOString().slice(0, 10)}:${place}`
+  const text = `${env.ADDRESS_SALT ?? 'ssn'}:${new Date().toISOString().slice(0, 10)}:${networkOf(address)}`
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
   return [...new Uint8Array(digest, 0, 8)].map(byte => byte.toString(16).padStart(2, '0')).join('')
 }
@@ -45,18 +45,6 @@ async function hashAddress(address: string, env: Env) {
 const addressOf = (req: Request, env: Env) => hashAddress(req.headers.get('CF-Connecting-IP') ?? '', env)
 /** If the limiter itself is down, let people in. */
 const isAllowed = async (limiter: RateLimit, key: string) => (await limiter.limit({ key }).catch(() => ({ success: true }))).success
-
-/** A request with a time limit. AbortSignal.timeout would do, but its timer outlives the answer and keeps a campus from sleeping. */
-async function ask(stub: DurableObjectStub, url: string, patience: number, init?: RequestInit) {
-  const limit = new AbortController()
-  const timer = setTimeout(() => limit.abort(), patience)
-  try {
-    const response = await stub.fetch(url, { ...init, signal: limit.signal })
-    return { ok: response.ok, status: response.status, body: await response.text() }
-  } finally {
-    clearTimeout(timer)
-  }
-}
 
 /** The page can only read a reason from an open socket, so open one just to say it. */
 function turnAway(code: number) {
@@ -107,7 +95,7 @@ const worker = {
     if (!origin || !env.ALLOWED_ORIGINS.split(',').includes(origin)) return new Response('Forbidden', { status: 403 })
     const reply = (body: string, status = 200, cache = 'no-store') =>
       new Response(body, { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': cache, 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } })
-    if (new URL(req.url).pathname.split('/')[1] === 'confessions') return confess(req, env, reply, () => addressOf(req, env))
+    if (new URL(req.url).pathname.split('/')[1] === 'confessions') return confess(req, env, reply, () => addressOf(req, env), task => ctx.waitUntil(task))
     if (req.method !== 'GET') return reply('null', 405)
 
     const url = new URL(req.url)
@@ -238,9 +226,9 @@ export class SsnCampus {
   }
 
   private keep(person: Person) {
-    const { slot, key, address, ref, name, look, where, closed, listening, shown, placed, silencedUntil, joinedAt, spot, spotAt, state, quiet, pinged } = person
+    const { slot, key, address, ref, name, called, look, where, closed, listening, shown, placed, silencedUntil, joinedAt, spot, spotAt, state, quiet, pinged } = person
     this.sockets.get(person)?.serializeAttachment({
-      slot, key, address, ref, name, look, where, closed, listening, shown, placed, silencedUntil, joinedAt, spot, spotAt, state, quiet, pinged, code: this.code,
+      slot, key, address, ref, name, called, look, where, closed, listening, shown, placed, silencedUntil, joinedAt, spot, spotAt, state, quiet, pinged, code: this.code,
     } satisfies Kept)
   }
 
@@ -287,6 +275,7 @@ export class SsnCampus {
 
   private async score(person: Person, board: Board, value: number) {
     try {
+      // Not what they typed: the boards are public, last all day, and are nobody's to moderate.
       const { key, name, look } = person
       const { body } = await ask(boardsOf(this.env), `https://boards/${board}`, REPORT_PATIENCE, { method: 'POST', body: JSON.stringify({ key, name, look, value }) })
       const { place } = JSON.parse(body) as { place: number }

@@ -155,7 +155,7 @@ test('only someone who can really hear it counts as listening, without flickerin
 })
 
 test('at the table-tennis table, there is one distance for having an end', () => {
-  const person = (x: number, z: number): Person => ({ id: 2, name: 'late crow', avatar: {} as Person['avatar'], at: { x, z }, where: 'common room', me: false, closed: false })
+  const person = (x: number, z: number): Person => ({ id: 2, ref: 2, name: 'late crow', avatar: {} as Person['avatar'], at: { x, z }, where: 'common room', me: false, closed: false })
   const social = (one: Person) => ({ people: () => [one] }) as unknown as Social
   const end = PONG_ENDS[0]
   assert.equal(REACH.end, 1)

@@ -26,8 +26,6 @@ const BOARDS: Record<number, Board> = {
   // Either end may have the next word at table tennis, but two different ones can't both count.
   2: { size: 11, round: () => 0, ahead: (from, to) => ((round(to) - round(from)) & 0xffff) % 0x8000, mover: () => -1 },
 }
-/** Shelves 0 to 2: chess, carrom and table tennis. */
-export const TABLES = 3
 
 const SPOTS: Spot[] = [CHESS_SEATS, CARROM_SEATS, PONG_ENDS].flatMap((ends, table) =>
   ends.map(({ x, z }, side) => ({ table, side, x, z, reach: table < 2 ? 0.25 : 1.5, alone: table < 2 })))
@@ -40,7 +38,8 @@ export type Sitter = { spot: number; /** Since when. */ spotAt: number }
 /** Pages need a moment to see that someone has sat down, and until then they play the empty side themselves. */
 const NOTICED = 1500
 
-const same = (a: Uint8Array | undefined, b: Uint8Array, free = -1) => a?.length === b.length && a.every((value, i) => i === free || value === b[i])
+/** `free` is the place of a byte that doesn't matter. */
+export const same = (a: Uint8Array | undefined, b: Uint8Array, free = -1) => a?.length === b.length && a.every((value, i) => i === free || value === b[i])
 
 /** `earlier` is the board before the one there now, if it is still known. */
 export function mayPlay(me: Sitter, everyone: Iterable<Sitter>, table: number, before: Uint8Array | undefined, after: Uint8Array, now: number, earlier?: Uint8Array) {

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { createCampusTraffic } from './campus-traffic'
-import { createHighway, type Hazard } from './highway'
-import { createRides } from './rides'
+import { startHighway, type Hazard } from './highway'
+import { startRides } from './rides'
 import type { Stage, System } from './stage'
 import type { Thing } from './traffic-claims'
 import { createWalkCamera } from './walk-camera'
@@ -24,15 +24,18 @@ export type Wheels = { x: number; z: number; vx: number; vz: number; radius: num
 /** Where everybody on foot is: x and z for each of the first `count`. */
 export type Afoot = { readonly spots: Float32Array; count: number }
 
-/** The highway, the college buses, and things you can ride. */
-export function createTraffic(stage: Stage) {
+/** The highway, the college buses, and things you can ride, a little at a time. */
+export function* startTraffic(stage: Stage) {
   const { player, camera } = stage
   const walker = player instanceof Walker ? player : null
   const solids = walker?.solids ?? new Solids(stage.ground)
   const fleet = new Fleet(stage)
-  const highway = createHighway(stage, fleet)
+  yield
+  const highway = yield* startHighway(stage, fleet)
   const campus = createCampusTraffic(stage, fleet, highway, solids)
-  const rides = walker ? createRides(stage, fleet, walker, campus) : null
+  yield
+  const rides = walker ? yield* startRides(stage, fleet, walker, campus) : null
+  yield
   if (walker) walker.surroundings = createWalkCamera(stage, solids, walker.obstacles)
 
   /** People first, then anything left standing about. */
@@ -141,7 +144,7 @@ export function createTraffic(stage: Stage) {
 
       if (walker) {
         walker.obstacles.length = 0
-        if (player.enabled) {
+        if (player.enabled && fleet.ready) {
           for (const mover of campus.movers) if (mover.state === 'driving' || mover.state === 'parked') consider(mover)
           for (const side of highway.sides) if (side.near(player.position.x, player.position.z)) for (const driver of side.list) consider(driver)
           rides?.solids(solid)
@@ -162,3 +165,5 @@ export function createTraffic(stage: Stage) {
     },
   } satisfies System & Record<string, unknown>
 }
+
+export type Traffic = ReturnType<typeof startTraffic> extends Generator<undefined, infer Made> ? Made : never

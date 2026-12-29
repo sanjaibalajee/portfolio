@@ -13,8 +13,10 @@ const SKIPPERS_KEPT = 64
 /** `by` is a Person.id, or this when it came from the setlist. */
 export const NOBODY = 0
 
-export type Song = { track: number; by: number; votes: number; /** Server only: who asked and who voted. */ key?: string; voters?: string[] }
-export type Playing = { track: number; by: number; startedAt: number }
+/** `called` is the name they typed, if they did: they may have left by the time it plays. */
+export type Song = { track: number; by: number; called?: string; votes: number; /** Server only: who asked and who voted. */ key?: string; voters?: string[] }
+export type Playing = { track: number; by: number; called?: string; startedAt: number; /** Server only. */ key?: string }
+const named = ({ called, key }: { called?: string; key?: string }) => ({ ...(called && { called }), ...(key && { key }) })
 export type JukeboxState = {
   playing: Playing | null
   /** When the setlist took over again, and from which song. */
@@ -55,7 +57,7 @@ export class Jukebox {
     while (state.playing && now >= state.playing.startedAt + SONG_TURN) {
       const ended = state.playing.startedAt + SONG_TURN
       const next = state.queue.shift()
-      state.playing = next ? { track: next.track, by: next.by, startedAt: ended } : null
+      state.playing = next ? { track: next.track, by: next.by, ...named(next), startedAt: ended } : null
       if (!next) state.rest = { at: ended, index: this.anySong(ended) }
     }
     const startedAt = this.current(now)?.startedAt ?? 0
@@ -78,14 +80,14 @@ export class Jukebox {
   }
 
   /** Whoever asks is the first vote. Asking for a song that is already waiting counts as a vote for it. */
-  add(track: number, by: number, key: string, now: number) {
+  add(track: number, by: number, key: string, now: number, called = '') {
     this.settle(now)
     const { state } = this
     if (!isTrack(track)) return false
     if (state.queue.some(song => song.track === track)) return this.vote(track, key, now)
     if (state.queue.length >= QUEUE_MOST || state.queue.filter(song => song.key === key).length >= SONGS_EACH) return false
-    if (state.playing) state.queue.push({ track, by, votes: 1, key, voters: [key] })
-    else state.playing = { track, by, startedAt: now + LEAD }
+    if (state.playing) state.queue.push({ track, by, ...named({ called, key }), votes: 1, voters: [key] })
+    else state.playing = { track, by, ...named({ called, key }), startedAt: now + LEAD }
     this.settle(now)
     return true
   }
@@ -101,18 +103,18 @@ export class Jukebox {
     return true
   }
 
-  /** Someone goes by another name now. True if any of their songs are here. */
-  rename(key: string, from: number, to: number) {
+  /** Someone goes by another name now, or by another number unless that is null. True if any of their songs are here and said otherwise. */
+  rename(key: string, by: number | null, called = '') {
     const { playing, queue } = this.state
     let found = false
-    for (const song of queue) {
-      if (song.key !== key || song.by === to) continue
-      song.by = to
+    for (const song of playing ? [playing, ...queue] : queue) {
+      if (song.key !== key || ((by === null || song.by === by) && (song.called ?? '') === called)) continue
+      song.by = by ?? song.by
+      if (called) song.called = called
+      else delete song.called
       found = true
     }
-    if (!playing || playing.by !== from || from === to) return found
-    playing.by = to
-    return true
+    return found
   }
 
   remove(track: number, key: string, now: number) {
@@ -150,7 +152,7 @@ export class Jukebox {
     state.skips = 0
     const startedAt = now + LEAD
     const song = state.queue.shift()
-    if (song) state.playing = { track: song.track, by: song.by, startedAt }
+    if (song) state.playing = { track: song.track, by: song.by, ...named(song), startedAt }
     else {
       const old = this.current(now)
       const index = old && !state.playing ? this.setlist.indexOf(old.track) + 1 : this.anySong(now)

@@ -13,6 +13,8 @@ import { button, focus, glass, letGo } from './ui'
 
 /** Top of the screen: under the status on an upright phone, in the middle on anything wider, between the corners on a phone on its side. */
 const TOP = 'relative z-20 flex w-full lg:fixed lg:left-1/2 lg:top-[var(--top)] lg:w-96 lg:-translate-x-1/2 lg:justify-center [@media(max-height:480px)]:fixed [@media(max-height:480px)]:left-[calc(var(--left)+216px)] [@media(max-height:480px)]:right-[calc(var(--right)+172px)] [@media(max-height:480px)]:top-[var(--top)] [@media(max-height:480px)]:mx-auto [@media(max-height:480px)]:w-auto [@media(max-height:480px)]:max-w-72 [@media(max-height:480px)]:translate-x-0'
+/** An invitation in the middle of a semester waits under the class you are late for. */
+const UNDER = '[[data-run]~&]:lg:top-[calc(var(--top)+7rem)] [[data-run]~&]:[@media(max-height:480px)]:top-[calc(var(--top)+7rem)] [[data-run]~&]:[@media(max-height:480px)_and_(max-width:720px)]:top-[calc(var(--top)+9rem)]'
 /** The end card keeps to the side where there is one. */
 const SIDE = 'flex w-full [@media(max-height:480px)]:fixed [@media(max-height:480px)]:left-[calc(var(--left)+216px)] [@media(max-height:480px)]:right-[calc(var(--right)+172px)] [@media(max-height:480px)]:top-[var(--top)] [@media(max-height:480px)]:mx-auto [@media(max-height:480px)]:w-auto [@media(max-height:480px)]:max-w-72'
 const THINGS = ['bin', 'hedge', 'ball'] as const
@@ -189,7 +191,8 @@ export function GamesHud({ world, ticker }: { world: World; ticker: Ticker }) {
   return (
     <>
       {bar?.covered && (
-        <div className="pointer-events-none fixed inset-0 z-20 grid place-items-center content-center gap-1 bg-[#0c1013] text-center">
+        // The map's credit stays in sight under it.
+        <div className="pointer-events-none fixed inset-x-0 bottom-[20px] top-0 z-20 grid place-items-center content-center gap-1 bg-[#0c1013] text-center">
           <p ref={count} role="timer" className="text-7xl font-semibold tabular-nums" />
           <p className="text-sm text-white/75">no looking. they are becoming bins</p>
         </div>
@@ -206,13 +209,13 @@ export function GamesHud({ world, ticker }: { world: World; ticker: Ticker }) {
               )}
               <div className="min-w-0 flex-1 leading-snug [@media(max-width:480px),(max-height:480px)]:order-3">
                 <p className="line-clamp-2 font-semibold">{bar.line}</p>
-                <p className="truncate text-xs text-white/75 [@media(max-width:480px),(max-height:480px)]:hidden">{bar.title}</p>
+                <p className="text-xs text-white/75 [@media(max-width:480px),(max-height:480px)]:hidden">{bar.title}</p>
               </div>
-              <p className="hidden min-w-0 flex-1 truncate text-xs text-white/75 [@media(max-width:480px),(max-height:480px)]:block">{bar.title}</p>
+              <p className="hidden min-w-0 flex-1 text-xs leading-tight text-white/75 [@media(max-width:480px),(max-height:480px)]:block">{bar.title}</p>
               <p className="text-2xl font-semibold leading-none tabular-nums [@media(max-width:480px),(max-height:480px)]:text-xl"><span ref={clock} /><span className="text-xs font-normal opacity-70">s</span></p>
               <button type="button" onClick={event => {
                 letGo(event)
-                games.leave()
+                games.out()
               }} aria-label="leave the game" aria-keyshortcuts="X" title="leave the game" className={`-my-1 -mr-2.5 grid size-11 shrink-0 touch-manipulation place-items-center rounded-md text-white/70 hover:bg-white/10 hover:text-white ${focus}`}>
                 <X size={16} aria-hidden="true" />
               </button>
@@ -236,7 +239,7 @@ export function GamesHud({ world, ticker }: { world: World; ticker: Ticker }) {
       )}
       {bar?.dancing && <Lanes world={world} ticker={ticker} />}
       {!bar && end && <div className={SIDE}><EndCard end={end} onAgain={() => games.again()} onClose={() => games.leave()} /></div>}
-      {!bar && !end && invite && <div className={TOP}><Invited invite={invite} onAnswer={games.answer} /></div>}
+      {!bar && !end && invite && <div className={`${TOP} ${UNDER}`}><Invited invite={invite} onAnswer={games.answer} /></div>}
     </>
   )
 }

@@ -188,7 +188,10 @@ test('a full campus, all chatting, playing and moving at once', { timeout: 30_00
 const place = () => ({ shelf: [] as [number, number[], number][], nudges: [] as [string, number][], told: [] as number[][] })
 function listen(social: Social) {
   const heard = place()
-  social.onShelf((shelf, note, from) => heard.shelf.push([shelf, [...note], from]))
+  // The empty ones are only said on the way into the common room.
+  social.onShelf((shelf, note, from) => {
+    if (note.length) heard.shelf.push([shelf, [...note], from])
+  })
   social.onNudge((from, kind) => heard.nudges.push([from.name, kind]))
   social.onGameTold((_, move) => heard.told.push([...move]))
   return heard
@@ -281,7 +284,7 @@ test('two pages together: people, places, chat, songs, notes and a race', { time
   await until(() => as.games()[0].players[0].result !== null)
   assert.equal(as.games()[0].players[0].id, you.id, 'whoever finished is first')
 
-  as.mute(you.id)
+  as.mute(as.people().find(person => person.id === you.id)!.ref)
   assert.equal(a.stage.remotes.size === 0 || (await until(() => a.stage.remotes.size === 0)), true)
   bs.say('can you hear me', 'all')
   await until(() => bs.lines().length === 2)
@@ -396,7 +399,7 @@ test('names: yours if it is free, another if it is not, and never one of your ow
   a.player.enabled = b.player.enabled = true
   const id = b.live.me.name + 1
   await until(() => a.stage.remotes.has(id))
-  a.live.social.mute(id)
+  a.live.social.mute(a.live.social.people().find(person => person.id === id)!.ref)
   b.live.social.addSong(100_008)
   b.live.social.addSong(100_009)
   await until(() => a.live.social.jukebox().queue.length === 1)
@@ -422,7 +425,7 @@ test('names: yours if it is free, another if it is not, and never one of your ow
 test('a page that has been silenced can type again when the time is up', async () => {
   browser()
   const { base } = await impostor(send => {
-    send(encodeHello({ now: Date.now(), slot: 1, name: 3, look: 0, online: 1, chat: 0, people: [] }))
+    send(encodeHello({ now: Date.now(), slot: 1, name: 3, ref: 3, look: 0, online: 1, chat: 0, people: [] }))
     send(encodeSilenced(1000))
   })
   const { live } = world(base)
@@ -478,9 +481,9 @@ test('an unwelcome server: strangers who are nobody, songs and games that do not
   browser()
   const now = Date.now()
   const { base } = await impostor(send => {
-    send(encodeHello({ now, slot: 1, name: 3, look: 0, online: 2, chat: 9, people: [arrival({ slot: 9, name: 65_000 }), arrival({ slot: 8, name: 4, placed: false })] }))
-    send(encodeLine({ id: 1, who: 60_000, ref: 1, at: Number.NaN, near: true, text: '\u202e<b>hi</b>'.repeat(3000), phrase: 0 }))
-    send(encodeLine({ id: 2, who: 0, ref: 0, at: now, near: false, text: null, phrase: 200 }))
+    send(encodeHello({ now, slot: 1, name: 3, ref: 3, look: 0, online: 2, chat: 9, people: [arrival({ slot: 9, name: 65_000 }), arrival({ slot: 8, name: 4, placed: false })] }))
+    send(encodeLine({ id: 1, who: 60_000, ref: 1, called: '', at: Number.NaN, near: true, text: '\u202e<b>hi</b>'.repeat(3000), phrase: 0 }))
+    send(encodeLine({ id: 2, who: 0, ref: 0, called: '', at: now, near: false, text: null, phrase: 200 }))
     send(encodeNudged(9999, 200))
     send(encodePlayed(12, new Uint8Array(0)))
     send(encodeShelved(200, 3, bytes(300)))

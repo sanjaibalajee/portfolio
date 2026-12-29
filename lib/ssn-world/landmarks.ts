@@ -6,6 +6,7 @@ import { TOWER } from './places'
 
 export { fountainGarden } from './landmark-garden'
 export { mainGate } from './landmark-gate'
+export { freshMatter } from './landmark-kit'
 export { clockTower } from './landmark-tower'
 export { TERRACE }
 

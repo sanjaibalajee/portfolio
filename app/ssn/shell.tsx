@@ -36,7 +36,7 @@ function DockButton({ entry, world, open, onOpen }: { entry: PanelEntry; world: 
         letGo(event)
         onOpen(id)
       }}
-      className={`pointer-events-auto relative grid h-10 touch-manipulation grid-flow-col items-center justify-start gap-2 rounded-lg px-2.5 text-xs font-semibold leading-none transition-colors hover:bg-black/85 in-data-[hands=touch]:h-11 in-data-[hands=touch]:w-13 in-data-[hands=touch]:grid-flow-row in-data-[hands=touch]:content-center in-data-[hands=touch]:justify-center in-data-[hands=touch]:justify-items-center in-data-[hands=touch]:gap-1 in-data-[hands=touch]:px-0 in-data-[hands=touch]:[@media(max-height:480px)]:w-12 ${glass} ${focus}`}>
+      className={`pointer-events-auto relative grid h-10 touch-manipulation grid-flow-col items-center justify-start gap-2 rounded-lg px-2.5 text-xs font-semibold leading-none transition-colors hover:bg-black/85 in-data-[hands=touch]:h-[44px] in-data-[hands=touch]:w-[52px] in-data-[hands=touch]:text-[min(0.75rem,13px)] in-data-[hands=touch]:grid-flow-row in-data-[hands=touch]:content-center in-data-[hands=touch]:justify-center in-data-[hands=touch]:justify-items-center in-data-[hands=touch]:gap-1 in-data-[hands=touch]:px-0 in-data-[hands=touch]:[@media(max-height:480px)]:w-[48px] ${glass} ${focus}`}>
       <Icon size={17} />
       {label}
       <Cap id={id as KeyId} />
@@ -49,7 +49,7 @@ function DockButton({ entry, world, open, onOpen }: { entry: PanelEntry; world: 
 export function Dock({ world, opened, onOpen }: { world: World; opened: string | null; onOpen: (id: string) => void }) {
   if (!PANELS.length) return null
   return (
-    <nav aria-label="together" className="grid gap-3 in-data-[hands=touch]:grid-cols-2 in-data-[hands=touch]:gap-2 [@media(max-height:480px)]:fixed [@media(max-height:480px)]:right-[calc(var(--right)+120px)] [@media(max-height:480px)]:top-[var(--top)] [@media(max-height:480px)]:grid-cols-1! in-data-[hands=touch]:[@media(max-height:480px)]:gap-1">
+    <nav aria-label="together" className="grid gap-3 in-data-[hands=touch]:grid-cols-2 in-data-[hands=touch]:gap-[8px] [@media(max-height:480px)]:fixed [@media(max-height:480px)]:right-[calc(var(--right)+120px)] [@media(max-height:480px)]:top-[var(--top)] [@media(max-height:480px)]:grid-cols-1! in-data-[hands=touch]:[@media(max-height:480px)]:gap-1">
       {PANELS.map(entry => <DockButton key={entry.id} entry={entry} world={world} open={opened === entry.id} onOpen={onOpen} />)}
     </nav>
   )

@@ -6,6 +6,7 @@ import { networkInterfaces } from 'node:os'
 import { parseArgs } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { WebSocketServer, WebSocket, type RawData } from 'ws'
+import { networkOf } from '../../lib/ssn-live/address'
 import { Boards, isBoard } from '../../lib/ssn-live/boards'
 import { take, type Allowance } from '../../lib/ssn-live/limits'
 import { readConfessMode } from '../../lib/ssn-live/confessions'
@@ -33,9 +34,9 @@ export type ServerOptions = {
   sweepEvery?: number
   /** Free text, only ready-made lines, or nothing. */
   chat?: ChatMode
-  /** The same for the confession board, which doesn't follow the chat. */
+  /** The same for the confession board, which doesn't follow the chat. Unlike the worker's it takes free text without any secrets: it is for trying things out. */
   confess?: ChatMode
-  /** The owner's secret for taking a confession down. Without one nobody can. */
+  /** The owner's secret for seeing what reports have hidden, putting it back and removing any of it. Without one nobody can. */
   confessKey?: string
 }
 
@@ -77,7 +78,7 @@ export function startServer({
   const arrivals = new Map<string, Allowance>()
   const timers = new Set<ReturnType<typeof setTimeout>>()
   const allowed = (origin?: string) => !!origin && (origins.length ? origins.includes(origin) : isPrivate(origin))
-  const hash = (req: IncomingMessage) => createHash('sha256').update(salt).update(req.socket.remoteAddress ?? '').digest('hex').slice(0, 16)
+  const hash = (req: IncomingMessage) => createHash('sha256').update(salt).update(networkOf(req.socket.remoteAddress ?? '')).digest('hex').slice(0, 16)
 
   /** Whether this address may knock once more. */
   const mayArrive = (address: string) => {

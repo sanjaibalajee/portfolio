@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import type { KeyId } from '@/lib/ssn-world/controls-keys'
 import type { View } from '@/lib/ssn-world/stage'
-import { Cap, useCap } from './keys'
+import { Cap, CapInline, useCap } from './keys'
 import { VIEW_NAMES, VIEW_NOTES } from './settings'
 
 /*
@@ -55,9 +55,9 @@ type IconButtonProps = {
   onPress: () => void
 }
 
-const BARE = 'grid size-11 place-items-center pointer-fine:size-10'
+const BARE = 'grid size-[44px] place-items-center pointer-fine:size-[40px]'
 /** Beside the icon where a desktop has the room for a whole row of them, under it for thumbs. */
-const WORDED = 'grid h-11 min-w-11 grid-flow-col place-items-center content-center gap-1.5 px-2.5 text-xs font-semibold leading-none pointer-fine:h-10 pointer-fine:min-w-10 in-data-[hands=touch]:grid-flow-row in-data-[hands=touch]:gap-1 in-data-[hands=touch]:px-1'
+const WORDED = 'grid h-11 min-w-11 grid-flow-col place-items-center content-center gap-1.5 px-2.5 text-xs font-semibold leading-none pointer-fine:h-10 pointer-fine:min-w-10 in-data-[hands=touch]:h-[44px] in-data-[hands=touch]:min-w-[44px] in-data-[hands=touch]:grid-flow-row in-data-[hands=touch]:gap-1 in-data-[hands=touch]:px-1 in-data-[hands=touch]:text-[min(0.75rem,13px)]'
 
 export function IconButton({ icon: Icon, label, words, cap, pressed, className = '', onPress }: IconButtonProps) {
   const key = useCap(cap ?? 'menu')
@@ -77,17 +77,17 @@ export function IconButton({ icon: Icon, label, words, cap, pressed, className =
   )
 }
 
-/** Says which view this is; pressing it moves on to the next. */
-export function ViewButton({ view, onPress }: { view: View; onPress: () => void }) {
+/** Says which view this is; pressing it moves on to the next. `inline` puts its key beside the words, as on the buttons next to it. */
+export function ViewButton({ view, inline = false, onPress }: { view: View; inline?: boolean; onPress: () => void }) {
   return (
     <button type="button" aria-label={`view: ${VIEW_NAMES[view]}, ${VIEW_NOTES[view]}. change it`} aria-keyshortcuts="V" title={`${VIEW_NAMES[view]}, ${VIEW_NOTES[view]}`}
       onClick={event => {
         letGo(event)
         onPress()
       }}
-      className={`pointer-events-auto relative h-11 min-w-16 touch-manipulation whitespace-nowrap rounded-lg px-2.5 pointer-coarse:min-w-14 pointer-coarse:px-1 text-xs font-semibold transition-colors hover:bg-black/85 pointer-fine:h-10 ${glass} ${focus}`}>
+      className={`pointer-events-auto relative min-w-16 touch-manipulation whitespace-nowrap rounded-lg font-semibold transition-colors hover:bg-black/85 ${inline ? 'min-h-11 px-4' : 'h-11 px-2.5 text-xs pointer-coarse:min-w-14 pointer-coarse:px-1 pointer-fine:h-10'} ${glass} ${focus}`}>
       <span className="mr-1.5 font-normal">view</span>{VIEW_NAMES[view]}
-      <Cap id="view" />
+      {inline ? <span className="ml-2 inline-grid empty:hidden"><CapInline id="view" /></span> : <Cap id="view" />}
     </button>
   )
 }

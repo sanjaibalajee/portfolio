@@ -210,16 +210,20 @@ class Garage {
   mesh: THREE.BatchedMesh | null = null
   private ids = new Map<string, number>()
   private table: THREE.DataTexture
+  private plain: THREE.CubeTexture
   private uniforms: Uniforms
   private count = 0
   private shown = 0
   private building: ReturnType<typeof bitByBit>
+  /** Made, but not in the scene until its shaders are ready. */
+  private coming: THREE.BatchedMesh | null = null
+  private gone = false
   nearest = Infinity
 
   constructor(private stage: Stage, private room: number) {
     this.table = new THREE.DataTexture(new Float32Array(room * 16), 4, room, THREE.RGBAFormat, THREE.FloatType)
     this.table.needsUpdate = true
-    const plain = new THREE.CubeTexture(Array.from({ length: 6 }, () => new ImageData(1, 1)))
+    const plain = this.plain = new THREE.CubeTexture(Array.from({ length: 6 }, () => new ImageData(1, 1)))
     plain.needsUpdate = true
     this.uniforms = { uFleet: { value: this.table }, uBlink: { value: 0 }, uCube: { value: plain }, uPlates: { value: null } }
     this.building = bitByBit(this.build())
@@ -236,7 +240,7 @@ class Garage {
     const rich = tier !== 'low'
     if (rich) this.uniforms.uPlates.value = platePicture()
     const corners = shapes.reduce((sum, [, shape]) => sum + shape.position.length / 3, 0)
-    const mesh = new THREE.BatchedMesh(this.room, corners, 0, bodywork(this.uniforms, rich))
+    const mesh = this.coming = new THREE.BatchedMesh(this.room, corners, 0, bodywork(this.uniforms, rich))
     for (const [name, { position, normal, aPaint, aSort, aHub }] of shapes) {
       const geometry = new THREE.BufferGeometry()
         .setAttribute('position', new THREE.BufferAttribute(position, 3)).setAttribute('normal', new THREE.BufferAttribute(normal, 4, true))
@@ -251,8 +255,10 @@ class Garage {
     yield undefined
     // Shaders are got ready out of sight, and it joins the scene when they are.
     const ready = () => {
+      if (this.gone || this.mesh) return
       scene.add(mesh)
       this.mesh = mesh
+      this.coming = null
     }
     renderer.compileAsync(mesh, camera, scene).then(ready, ready)
   }
@@ -305,9 +311,12 @@ class Garage {
   }
 
   dispose() {
+    if (this.gone) return
+    this.gone = true
     this.table.dispose()
+    this.plain.dispose()
     this.uniforms.uPlates.value?.dispose()
-    const { mesh } = this
+    const mesh = this.mesh ?? this.coming
     if (!mesh) return
     mesh.removeFromParent()
     mesh.dispose()
@@ -546,6 +555,11 @@ export class Fleet {
     entry.z = z
     entry.distance = distance
     return entry
+  }
+
+  /** Anything near you can be seen. Until then nobody should bump into it, or get on. */
+  get ready() {
+    return this.garage.mesh !== null
   }
 
   /** `size` shrinks a vehicle as it comes and goes at the far ends of the road. */

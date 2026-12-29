@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { InSteps } from './bit-by-bit'
 import { createClock, set, vec, type Vec } from './ball'
 import { BOWLER, createCricket, GUARD, KEEPER, LEVEL, STUMPS, type Result } from './cricket'
 import { cricketField, fromField, middle, practiceNets, ropeOf } from './fields'
@@ -64,7 +65,7 @@ const SHADE = [18, 20, 23, 24, 31, 33, 34, 40, 42, 58, 60, 61, 108, 110, -52, -5
 const MASTS = [38, 142, 218, 322]
 const round = (degrees: number, radius: number): Point => [Math.cos((degrees / 180) * Math.PI) * radius, Math.sin((degrees / 180) * Math.PI) * radius]
 
-export function createCricketMatch({ stage, brush: hands, input, gaze, lamps, best, record }: Tools): Game {
+export function* createCricketMatch({ stage, brush: hands, input, gaze, lamps, best, record }: Tools): InSteps<Game> {
   const { player, bus, camera, still } = stage
   const field = cricketField(stage.campus)
   if (!field) return { current: null, update() {}, leave() {}, press: () => false, release() {} }
@@ -73,9 +74,12 @@ export function createCricketMatch({ stage, brush: hands, input, gaze, lamps, be
 
   const group = pitchGroup(stage, field)
   const line = createRope(rope, group, light)
+  yield
   const bats = createBats(group)
+  yield
   const drawn = createBallMesh('cricket', 0.036, group, light)
   const brush = createBrush(group, light, light ? 260 : 520)
+  yield
   // Posts, boards, screens and masts are one piece, drawn once.
   const kit = assembly()
   // Shade and masts go round the middle of the grass, not the strip.
@@ -84,15 +88,17 @@ export function createCricketMatch({ stage, brush: hands, input, gaze, lamps, be
     const [x, z] = round(degrees, radius)
     return [x + offX, z + offZ]
   }
-  cricketTurf(group, light)
-  cricketFixtures(field, kit)
-  const lights = createFloodlights(MASTS.map(at => around(at, field.across + 7)), 17, 150, field, kit, lamps.cricket, light, group)
+  yield* cricketTurf(group, light)
+  yield* cricketFixtures(field, kit)
+  const lights = yield* createFloodlights(MASTS.map(at => around(at, field.across + 7)), 17, 150, field, kit, lamps.cricket, light, group)
   kit.build(group)
+  yield
   const nets = practiceNets(stage.campus)
   const cage = nets && pitchGroup(stage, nets)
-  if (nets && cage) netFixtures(nets, cage, light)
+  if (nets && cage) yield* netFixtures(nets, cage, light)
   const watchers = createWatchers(SHADE.filter((_, i) => !light || i % 3 === 0).map((at, i) => around(at, field.across * (1.03 + (i % 3) * 0.02)))
     .filter(([x, z]) => !stage.ground.isSolid(...fromField(field, x, z))), group, light, still)
+  yield
   /** How far off the ground, the players and the nets are still drawn. */
   const [reach, seenFrom, netsFrom] = light ? [150, 105, 60] : [300, SEEN, 150]
   const clock = createClock()

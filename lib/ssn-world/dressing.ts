@@ -651,5 +651,7 @@ export function dressingOf(stage: Stage): Dressing {
   if (known) return known
   const made = createDressing(stage)
   hosts.set(stage, made)
+  // The outfit page may ask for it before its turn to start, and the world would never know it had it to put away.
+  interiorOf(stage).whenGone(() => made.dispose?.())
   return made
 }

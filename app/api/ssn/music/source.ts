@@ -1,11 +1,17 @@
 import { isTrackId, readTrack, tidyWords, type Track } from '@/lib/ssn-world/music-track'
 
 /**
- * Songs come from Apple's public iTunes Search API, which needs no key and allows about twenty calls a minute.
+ * Songs come from Apple's public iTunes Search API, which needs no key and allows about twenty calls a minute from one address.
  * So every answer is kept (a search for a day, a song for a week), and when Apple is slow or down the last good answer goes
- * out instead. Each thing worth asking has exactly one address (`tidy`), so the edge answers everyone after the first.
- * The allowance below is for one server instance only: instances can't see each other's, so several of them asking about
- * different things can add up to more than Apple allows. Apple then says so, and whoever hears it stops for a minute. Only words and addresses pass through here: never the audio.
+ * out instead. Each thing worth asking has exactly one address (`tidy`), so the edge nearest the visitor can keep it too.
+ *
+ * Nothing here holds the whole site to Apple's limit. The allowance below is counted by each running copy of the server for
+ * itself, and copies can't see each other's: several of them, asked about different things, can together ask for more than
+ * Apple allows. On the host each usually has an address of its own, which is what Apple counts by. When two do share one and
+ * Apple says no, the copy that hears it asks nothing for a minute and goes on answering from what is kept. What a copy finds
+ * out it leaves for the others through `share`, as far as the host keeps it: that saves calls but promises nothing.
+ *
+ * Only words and addresses pass through here: never the audio.
  */
 
 /** `partial` marks an answer made from what was kept while Apple could not be asked: songs missing from it may still exist. */
@@ -15,13 +21,18 @@ export type SourceOptions = {
   fetch: (address: string, init: { signal: AbortSignal; headers: Record<string, string> }) => Promise<Response>
   now: () => number
   off: () => boolean
+  /**
+   * What any copy of the server has kept under this name, or else whatever `make` gives, kept for the rest. When `make` throws,
+   * so does this, and nothing is kept.
+   */
+  share?: <T>(name: string, seconds: number, make: () => Promise<T>) => Promise<T>
 }
 
 type Kept<T> = { at: number; value: T }
 
 const DAY = 86400
 export const LIMITS = {
-  /** Upstream calls a minute from one instance, a little under what Apple allows. */
+  /** Upstream calls a minute from one copy of the server, a little under what Apple allows. */
   calls: 18,
   /** Requests a minute from one address. */
   each: 40,
@@ -36,6 +47,8 @@ export const LIMITS = {
   songs: 3000,
   bytes: 600000,
   wait: 4000,
+  /** How long a copy leaves Apple alone after being refused. */
+  quiet: 60000,
 } as const
 
 const SEARCH = 'https://itunes.apple.com/search'
@@ -57,6 +70,8 @@ export function cleanIds(raw: string): number[] | null {
   const ids = [...new Set(parts.map(Number))]
   return ids.every(isTrackId) ? ids.sort((a, b) => a - b) : null
 }
+
+const readTracks = (list: unknown): Track[] => (Array.isArray(list) ? list.flatMap(item => readTrack(item) ?? []) : [])
 
 type Asked = { query: string } | { ids: number[] }
 /** `?q=words` or `?ids=1,2,3`: exactly one of the two and nothing else. Otherwise what is wrong with it. */
@@ -91,10 +106,10 @@ function trim<K, V>(store: Map<K, V>, most: number) {
   }
 }
 
-export function createSource({ fetch, now, off }: SourceOptions) {
+export function createSource({ fetch, now, off, share }: SourceOptions) {
   const searches = new Map<string, Kept<number[]>>()
   const songs = new Map<number, Kept<Track | null>>()
-  const asking = new Map<string, Promise<unknown[] | null>>()
+  const asking = new Map<string, Promise<unknown[] | null | 'busy'>>()
   const callers = new Map<string, { from: number; count: number }>()
   let calls: number[] = []
   let quietUntil = 0
@@ -118,15 +133,38 @@ export function createSource({ fetch, now, off }: SourceOptions) {
     return ++entry.count > LIMITS.each
   }
 
+  /** Whole seconds this may still be kept, 0 when it is over. */
+  const left = (kept: Kept<unknown> | undefined, seconds: number) => (kept ? Math.max(0, Math.floor(seconds - (now() - kept.at) / 1000)) : 0)
+
+  /**
+   * What another copy has kept. The name carries the day or week it was kept in, so that Next never thinks of it as old and
+   * goes looking for a newer one by itself, uncounted. Whatever goes wrong with it, there is still Apple to ask.
+   */
+  const shared = async <T>(name: string, seconds: number, make: () => Promise<Kept<T>>): Promise<Kept<T> | null> => {
+    if (!share) return null
+    try {
+      const kept = await share(`${name} ${Math.floor(now() / 1000 / seconds)}`, seconds, make)
+      return left(kept, seconds) > 0 ? { at: Math.min(kept.at, now()), value: kept.value } : null
+    } catch {
+      return null
+    }
+  }
+  const nothing = async (): Promise<never> => {
+    throw new Error('not kept')
+  }
+
   /** Apple's answer as a list, null when it could not be had, or 'busy'. Whoever asks for what is already being asked shares the one call. */
-  const ask = (address: string): Promise<unknown[] | null> | 'busy' => {
+  const ask = (address: string): Promise<unknown[] | null | 'busy'> | 'busy' => {
     const running = asking.get(address)
     if (running) return running
     if (!allowed()) return 'busy'
     const call = (async () => {
       try {
         const response = await fetch(address, { signal: AbortSignal.timeout(LIMITS.wait), headers: { accept: 'application/json' } })
-        if (response.status === 403 || response.status === 429) quietUntil = now() + 60000
+        if (response.status === 403 || response.status === 429) {
+          quietUntil = now() + LIMITS.quiet
+          return 'busy'
+        }
         if (!response.ok) return null
         const text = await response.text()
         if (text.length > LIMITS.bytes) return null
@@ -142,12 +180,17 @@ export function createSource({ fetch, now, off }: SourceOptions) {
     return call
   }
 
-  const keepSong = (id: number, track: Track | null) => {
+  const keepSong = (id: number, track: Track | null, at = now()) => {
     songs.delete(id)
-    songs.set(id, { at: now(), value: track })
+    songs.set(id, { at, value: track })
   }
-  /** Whole seconds this may still be kept, 0 when it is over. */
-  const left = (kept: Kept<unknown> | undefined, seconds: number) => (kept ? Math.max(0, Math.floor(seconds - (now() - kept.at) / 1000)) : 0)
+  const keepSearch = (query: string, tracks: Track[], at = now()) => {
+    for (const track of tracks) keepSong(track.id, track, at)
+    searches.delete(query)
+    searches.set(query, { at, value: tracks.map(track => track.id) })
+    trim(searches, LIMITS.searches)
+    trim(songs, LIMITS.songs)
+  }
   const songLeft = (id: number) => {
     const kept = songs.get(id)
     return left(kept, kept?.value ? LIMITS.songFor : LIMITS.missingFor)
@@ -163,36 +206,51 @@ export function createSource({ fetch, now, off }: SourceOptions) {
     const whole = !!kept && held.length === kept.value.length
     const life = whole ? shortest(kept.value, left(kept, kept.value.length ? LIMITS.searchFor : LIMITS.missingFor)) : 0
     if (life > 0) return { status: 200, body: { tracks: held }, keep: life }
+    const others = await shared<Track[]>(`q ${query}`, LIMITS.searchFor, nothing)
+    const theirs = others ? readTracks(others.value) : []
+    if (others && theirs.length) {
+      keepSearch(query, theirs, others.at)
+      return { status: 200, body: { tracks: theirs }, keep: Math.max(1, left(others, LIMITS.searchFor)) }
+    }
     const stale = (status: number, error: string): Answer => (whole || held.length ? { status: 200, body: { tracks: held }, keep: 300 } : fail(status, error))
     const address = `${SEARCH}?${new URLSearchParams({ term: query, country: 'IN', media: 'music', entity: 'song', explicit: 'No', limit: '30' })}`
-    const call = ask(address)
-    if (call === 'busy') return stale(429, 'busy')
-    const results = await call
+    const results = await ask(address)
+    if (results === 'busy') return stale(429, 'busy')
     if (!results) return stale(502, 'unreachable')
-    const tracks = results.flatMap(item => readTrack(item) ?? []).slice(0, LIMITS.results)
-    for (const track of tracks) keepSong(track.id, track)
-    searches.delete(query)
-    searches.set(query, { at: now(), value: tracks.map(track => track.id) })
-    trim(searches, LIMITS.searches)
-    trim(songs, LIMITS.songs)
+    const tracks = readTracks(results).slice(0, LIMITS.results)
+    keepSearch(query, tracks)
+    // An empty answer may be a slip of Apple's, and isn't worth passing on.
+    if (tracks.length) await shared(`q ${query}`, LIMITS.searchFor, async () => ({ at: now(), value: tracks }))
     return { status: 200, body: { tracks }, keep: tracks.length ? LIMITS.searchFor : LIMITS.missingFor }
   }
 
+  /** Fills in what other copies know. */
+  const borrow = (ids: number[]) => Promise.all(ids.map(async id => {
+    const kept = await shared<Track>(`song ${id}`, LIMITS.songFor, nothing)
+    const track = kept && readTrack(kept.value)
+    if (kept && track?.id === id && !songLeft(id)) keepSong(id, track, kept.at)
+  }))
+
   async function lookup(ids: number[]): Promise<Answer> {
-    const wanted = ids.filter(id => !songLeft(id))
+    const unknown = ids.filter(id => !songLeft(id))
+    if (unknown.length) await borrow(unknown)
+    const wanted = unknown.filter(id => !songLeft(id))
     if (!wanted.length) return { status: 200, body: { tracks: known(ids) }, keep: shortest(ids, LIMITS.songFor) }
     // Whatever we still hold, however old, is better than nothing when Apple can't be asked.
     const stale = (status: number, error: string): Answer => {
       if (!known(ids).length) return fail(status, error)
       return { status: 200, body: ids.every(id => songs.has(id)) ? { tracks: known(ids) } : { tracks: known(ids), partial: true }, keep: 300 }
     }
-    const call = ask(`${LOOKUP}?${new URLSearchParams({ id: wanted.join(','), country: 'IN', entity: 'song' })}`)
-    if (call === 'busy') return stale(429, 'busy')
-    const results = await call
+    const results = await ask(`${LOOKUP}?${new URLSearchParams({ id: wanted.join(','), country: 'IN', entity: 'song' })}`)
+    if (results === 'busy') return stale(429, 'busy')
     if (!results) return stale(502, 'unreachable')
-    const found = new Map(results.flatMap(item => readTrack(item) ?? []).map(track => [track.id, track]))
+    const found = new Map(readTracks(results).map(track => [track.id, track]))
     for (const id of wanted) keepSong(id, found.get(id) ?? null)
     trim(songs, LIMITS.songs)
+    await Promise.all(wanted.map(id => {
+      const track = found.get(id)
+      return track && shared(`song ${id}`, LIMITS.songFor, async () => ({ at: now(), value: track }))
+    }))
     return { status: 200, body: { tracks: known(ids) }, keep: Math.max(1, shortest(ids, LIMITS.songFor)) }
   }
 

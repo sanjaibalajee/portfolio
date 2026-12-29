@@ -77,8 +77,8 @@ export function RunBar({ world, ticker, onDrop }: { world: World; ticker: Ticker
           <span ref={arrow} className="grid"><ArrowUp size={18} strokeWidth={2.5} /></span>
         </span>
         <div className="min-w-0 flex-1 leading-snug max-[720px]:order-last max-[720px]:basis-full">
-          <p className="truncate font-semibold">{subject}</p>
-          <p className="truncate text-xs text-white/75">{phase === 'break' ? 'next class shortly' : urgent ? 'they are taking attendance' : room}</p>
+          <p className="font-semibold">{subject}</p>
+          <p className="text-xs text-white/75">{phase === 'break' ? 'next class shortly' : urgent ? 'they are taking attendance' : room}</p>
         </div>
         <p className={`text-2xl font-semibold max-[720px]:flex-1 tabular-nums leading-none ${urgent ? 'text-[#ff8b7b]' : ''} ${phase === 'break' ? 'opacity-30' : ''}`}>
           <span ref={clock} /><span className="text-xs font-normal opacity-70">s</span>

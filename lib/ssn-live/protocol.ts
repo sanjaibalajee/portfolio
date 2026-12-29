@@ -1,11 +1,15 @@
 /** Shared by the browser, the local server and the Cloudflare worker. No imports, no DOM. */
 
 /** Goes up whenever the bytes in wire.ts change. A page and a server that disagree leave each other alone. */
-export const VERSION = 4
+export const VERSION = 5
 
-/** Names and emotes are indexes into these lists; there is room for 15 emotes in wire.ts. The only free text anywhere is chat, and that goes through manners.ts. */
+/** Emotes are indexes into this list; there is room for 15 in wire.ts. The only free text anywhere is chat and the names people type, and that goes through manners.ts. */
 export const EMOTES = ['wave', 'dance', 'sit', 'clap', 'point', 'cry', 'laugh', 'facepalm', 'high five', 'sleep', 'shuffle', 'kuthu'] as const
 
+/**
+ * Everyone has a made-up name, an index into these lists, and nobody else on the campus has the same one: that number is who they are to
+ * everything else. Whatever they type for themselves is a label beside it, and is shown instead; see names.ts.
+ */
 export const NAME_FIRST = [
   'sleepy', 'late', 'lost', 'caffeinated', 'proxy', 'backlog', 'topper', 'lastbench', 'hungry', 'debugging',
   'monsoon', 'sunburnt', 'placed', 'bunking', 'overslept', 'wandering', 'curious', 'quiet', 'dancing', 'cycling',
@@ -18,6 +22,10 @@ export const LOOKS = 24
 
 export const nameOf = (index: number) =>
   `${NAME_FIRST[index % NAME_FIRST.length]} ${NAME_SECOND[Math.floor(index / NAME_FIRST.length) % NAME_SECOND.length]}`
+/** What to call someone: what they typed, or failing that the made-up name. */
+export const shownName = (index: number, called = '') => called || nameOf(index)
+/** The most a typed name can take up: twenty letters with three marks on each, in a script of three bytes a letter. */
+export const CALLED_BYTES = 240
 export const NAMES = NAME_FIRST.length * NAME_SECOND.length
 /** A name someone would like, from an address or from storage. Null for anything that isn't in the lists. */
 export const readName = (text: string | null | undefined) => (text && /^\d{1,3}$/.test(text) && Number(text) < NAMES ? Number(text) : null)
@@ -55,6 +63,8 @@ export const SHELVES = 16
 export const SHELF_SIZE = 64
 /** The shelves that stay in the common room: only written by people there, and only sent to them. */
 export const COMMON_SHELVES = 5
+/** Shelves 0 to 2: chess, carrom and table tennis. */
+export const TABLES = 3
 
 export const CHAT_MODES = ['on', 'phrases', 'off'] as const
 export type ChatMode = (typeof CHAT_MODES)[number]
@@ -64,7 +74,7 @@ export const readChatMode = (value: string | undefined, fallback: ChatMode): Cha
 /** The run boards. Times are in milliseconds and lower is better; points are higher is better. */
 export const BOARDS = ['attendance', 'cricket', 'football', 'coffee'] as const
 export type Board = (typeof BOARDS)[number]
-/** `look` is a packed avatar; see avatar.ts. */
+/** `look` is a packed avatar; see avatar.ts. The boards are public and last all day, so `name` is only ever the made-up one. */
 export type Score = { name: number; look: number; value: number }
 
 /**
@@ -108,8 +118,14 @@ export const QUIET_SWEEPS = 2
 /** Visitors say how many messages they have read this often; one who falls this far behind isn't reading. */
 export const SEEN_EVERY = 64
 export const UNREAD = 1000
-/** Instead of a name, in front of a shelf: what is really there, after a write that wasn't taken. */
+/**
+ * Instead of a name, in front of one of the common room's shelves: the answer to a write. Every one of them gets exactly one, in
+ * the order they came: the same bytes back if they were taken, and otherwise what is really there.
+ */
+export const TAKEN = 0xfffe
 export const REFUSED = 0xffff
+/** In the same place: the player opposite wouldn't have the last move, and this is the board from before it. Not an answer to anything. */
+export const UNDONE = 0xfffd
 /** The largest message anyone may send, in bytes. */
 export const LARGEST = 640
 /** A score only counts from someone who has been here this long. */

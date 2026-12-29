@@ -80,7 +80,7 @@ function Leaders({ world }: { world: World }) {
   const best = board === 'attendance' ? recall('best', 0, isNumber) : board === 'coffee' ? coffeeOf(world).found.size : bestAt(world, board)
   return (
     <>
-      <Choice name="board" label="leaderboard" options={BOARDS} value={board} onChange={setBoard} />
+      <Choice name="board" label="best at" options={BOARDS} value={board} onChange={setBoard} />
       <div className="mt-4 min-h-48" aria-live="polite">
         {solo ? <p className="text-white/75">you are playing solo, so you are first. also last.</p>
           : list === undefined ? <p className="text-white/75">asking around…</p>
@@ -98,6 +98,7 @@ function Leaders({ world }: { world: World }) {
               })}
             </ol>
           )}
+        {!solo && live.me.called && <p className="mt-3 text-xs leading-relaxed text-white/60">this board stays up all day, for every campus, so it only has made-up names. yours is {nameOf(live.me.name)}.</p>}
         {best > 0 && <p className="mt-3">your best here: {scoreText(board, best)}</p>}
         {board === 'attendance' && <p className="mt-3 text-xs leading-relaxed text-white/60">time in transit, scaled to a 1.5 km semester so every route counts the same. below 75% doesn&apos;t count, as usual.</p>}
       </div>
@@ -233,12 +234,12 @@ export function Panel(props: PanelProps) {
   return (
     <dialog ref={dialog} data-key={tab} aria-labelledby="ssn-menu-title" onClose={onClose} onKeyDown={onKeyDown}
       onClick={event => event.target === event.currentTarget && shut(event.currentTarget)}
-      className={`m-auto max-h-[min(86dvh,44rem)] flex-col overflow-hidden rounded-xl border border-white/15 bg-[#0f1418]/95 p-0 text-sm text-white shadow-2xl backdrop:bg-black/35 open:flex max-md:mb-[max(0.75rem,env(safe-area-inset-bottom))] [@media(max-height:480px)]:max-h-[94dvh] ${tab === 'menu' ? 'w-[min(44rem,calc(100vw-1.5rem))]' : 'w-[min(52rem,calc(100vw-1.5rem))]'}`}>
+      className={`m-auto max-h-[min(86dvh,44rem)] flex-col overflow-hidden rounded-xl border border-white/15 bg-[#0f1418]/95 p-0 text-sm text-white shadow-2xl backdrop:bg-black/35 open:flex max-md:mb-[max(22px,env(safe-area-inset-bottom))] [@media(max-height:480px)]:max-h-[calc(100dvh-44px)] ${tab === 'menu' ? 'w-[min(44rem,calc(100vw-1.5rem))]' : 'w-[min(52rem,calc(100vw-1.5rem))]'}`}>
       <div className="flex min-h-12 shrink-0 items-center gap-1 border-b border-white/15 pl-1 pr-1">
         {tab !== 'menu' && (
           <button type="button" data-back onClick={() => onTab('menu')} aria-label="back to the menu" className={`${CORNERED} min-h-11 shrink-0 touch-manipulation items-center gap-1.5 rounded-md px-2.5 text-white/75 hover:text-white ${focus} -outline-offset-2!`}><ArrowLeft size={16} aria-hidden="true" />menu</button>
         )}
-        <h2 id="ssn-menu-title" className={`min-w-0 flex-1 truncate font-semibold ${tab === 'menu' ? 'pl-3' : 'border-l border-white/15 pl-3 in-data-[hands=touch]:[@media(min-height:481px)]:border-l-0'}`}>{title}</h2>
+        <h2 id="ssn-menu-title" className={`min-w-0 flex-1 font-semibold leading-snug ${tab === 'menu' ? 'pl-3' : 'border-l border-white/15 pl-3 in-data-[hands=touch]:[@media(min-height:481px)]:border-l-0'}`}>{title}</h2>
         <button type="button" onClick={() => shut(dialog.current)} aria-label="close the menu" className={`${CORNERED} size-11 shrink-0 touch-manipulation items-center justify-center rounded-md text-white/75 hover:text-white ${focus}`}><X size={18} aria-hidden="true" /></button>
       </div>
       <div key={tab} ref={watchFade} id="ssn-tabpanel" className={`min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 leading-relaxed sm:p-5 ${fades}`}>

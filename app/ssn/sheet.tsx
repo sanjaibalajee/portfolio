@@ -44,7 +44,7 @@ function Inside({ entry: { body, needs }, props, inside }: { entry: (typeof SHEE
 }
 
 /**
- * The frame round whichever panel is open, fetched after the campus: from below on a phone, down the right-hand side on anything wider.
+ * The frame round whichever panel is open, fetched after the campus: from below on a phone, leaving the map's credit in sight under it, and down the right-hand side on anything wider.
  * It is the browser's own dialog, so Tab stays inside, Esc closes it and the focus goes back where it was.
  */
 export function Sheet({ id, onClose, ...rest }: Omit<SheetProps, 'close'> & { id: string; onClose: () => void }) {
@@ -60,9 +60,9 @@ export function Sheet({ id, onClose, ...rest }: Omit<SheetProps, 'close'> & { id
   return (
     <dialog ref={dialog} data-key={entry.id} aria-label={entry.label} onClose={onClose} onKeyDown={event => event.stopPropagation()}
       onClick={event => event.target === event.currentTarget && shut(event.currentTarget)}
-      className="mx-0 mb-0 mt-auto max-h-[72dvh] w-full max-w-none flex-col overflow-hidden rounded-t-2xl border border-b-0 border-white/15 bg-[#0f1418]/95 p-0 text-sm text-white shadow-2xl backdrop:bg-black/20 open:flex motion-safe:animate-[ssn-sheet_.22s_ease-out] sm:my-[var(--top)] sm:ml-auto sm:mr-[var(--right)] sm:h-[calc(100dvh-var(--top)-var(--bottom))] sm:max-h-none sm:w-[min(24rem,48vw)] sm:[@media(max-height:480px)]:w-[min(27rem,62vw)] sm:[@media(max-height:480px)]:has-data-wide:w-[min(40rem,calc(100vw-var(--left)-var(--right)))] sm:rounded-xl sm:border-b">
+      className="mx-0 mb-[max(20px,env(safe-area-inset-bottom))] mt-auto max-h-[72dvh] w-full max-w-none flex-col overflow-hidden rounded-t-2xl border border-white/15 bg-[#0f1418]/95 p-0 text-sm text-white shadow-2xl backdrop:bg-black/20 open:flex motion-safe:animate-[ssn-sheet_.22s_ease-out] sm:mb-[max(20px,var(--bottom))] sm:mt-[var(--top)] sm:ml-auto sm:mr-[var(--right)] sm:h-[calc(100dvh-var(--top)-max(20px,var(--bottom)))] sm:max-h-none sm:w-[min(24rem,48vw)] sm:[@media(max-height:480px)]:w-[min(27rem,62vw)] sm:[@media(max-height:480px)]:has-data-wide:w-[min(40rem,calc(100vw-var(--left)-var(--right)))] sm:rounded-xl">
       <div className="flex shrink-0 items-center gap-2 border-b border-white/15 pl-4 pr-1">
-        <h2 className="min-w-0 flex-1 truncate py-3 font-semibold">{entry.label}<span className="hidden truncate text-xs font-normal text-white/65 [@media(min-height:700px)]:block">{entry.note}</span></h2>
+        <h2 className="min-w-0 flex-1 py-3 font-semibold leading-snug">{entry.label}<span className="hidden text-xs font-normal text-white/65 [@media(min-height:700px)]:block">{entry.note}</span></h2>
         <button type="button" onClick={() => shut(dialog.current)} aria-label={`close ${entry.label}`} className={`grid size-11 shrink-0 touch-manipulation place-items-center rounded-md text-white/75 hover:text-white in-data-[hands=touch]:max-sm:[@media(min-height:481px)]:hidden [dialog:has(input:not([type]):focus)_&]:grid! ${focus}`}><X size={18} aria-hidden="true" /></button>
       </div>
       <div ref={element => {

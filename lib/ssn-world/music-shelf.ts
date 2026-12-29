@@ -1,7 +1,7 @@
 import { isTrackId, readTrack, tidyWords, type Track } from './music-track'
 
-/** Why songs can't be had right now: Apple or our route is out of reach, or the owner has switched music off. */
-export type Trouble = 'unreachable' | 'off'
+/** Why songs can't be had right now: Apple or our route is out of reach or has had enough for a minute, or the owner has switched music off. */
+export type Trouble = 'unreachable' | 'busy' | 'off'
 
 /** Everything the page knows about songs, asked for through our own route and remembered until the page goes. */
 export type Shelf = {
@@ -10,7 +10,7 @@ export type Shelf = {
   /** Asks for songs not yet known. Several calls close together become one request. */
   want: (ids: readonly number[]) => void
   /** Up to twelve songs for some words, or what went wrong. `busy` means try again in a minute. */
-  search: (query: string) => Promise<Track[] | Trouble | 'busy' | 'bad'>
+  search: (query: string) => Promise<Track[] | Trouble | 'bad'>
   on: (listener: () => void) => () => void
   readonly trouble: Trouble | null
   dispose: () => void
@@ -63,7 +63,7 @@ export function createShelf(fetcher: Fetch = (address, init) => fetch(address, i
 
   /** Reads our route's answer: songs, or the reason there are none. */
   let partial = false
-  async function ask(query: string): Promise<Track[] | Trouble | 'busy' | 'bad'> {
+  async function ask(query: string): Promise<Track[] | Trouble | 'bad'> {
     partial = false
     try {
       const response = await fetcher(`${route}?${query}`, { signal: AbortSignal.timeout(8000) })
@@ -104,7 +104,7 @@ export function createShelf(fetcher: Fetch = (address, init) => fetch(address, i
     }
     // Put them back and try again later, less and less often.
     for (const id of ids) queued.add(id)
-    worry(answer === 'off' ? 'off' : 'unreachable')
+    worry(answer)
     later(RETRY[Math.min(failures++, RETRY.length - 1)])
   }
 

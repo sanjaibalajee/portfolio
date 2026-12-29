@@ -287,6 +287,8 @@ export class Sky {
 
   dispose() {
     this.picture.dispose()
+    // Another world may have hung up its own by now.
+    if (skylight.cube.value !== this.picture.texture) return
     skylight.cube.value = null
     cloudShade[3] = 0
   }

@@ -1,3 +1,4 @@
+import { atOnce, inSteps, type InSteps } from './bit-by-bit'
 import type { Bus, Happenings, System } from './stage'
 
 const told = new Set<string>()
@@ -23,9 +24,9 @@ const nothing: object = new Proxy(() => {}, {
 /**
  * Runs one part of the world so that its failure is its own. If it throws while starting or while
  * updating it is logged once, disposed of and left switched off; the rest of the world carries on.
- * Its other members stay safe to call either way.
+ * Its other members stay safe to call either way. One that has to `wait` may be made in steps, see `begin`.
  */
-export function guard<T extends System>(name: string, create: () => T, wait = false): T {
+export function guard<T extends System>(name: string, create: () => T | InSteps<T>, wait = false): T {
   let real: T | null = null
   let off = false
   const drop = (when: string, error: unknown) => {
@@ -39,12 +40,26 @@ export function guard<T extends System>(name: string, create: () => T, wait = fa
     }
   }
   let begun = false
-  const begin = () => {
-    if (begun || off) return !off
-    begun = true
+  /** The rest of the work, while it is only half made. */
+  let making: InSteps<T> | null = null
+  const begin = (until = Infinity) => {
+    if (off || (begun && !making)) return !off
     try {
-      real = create()
+      if (!begun) {
+        begun = true
+        const made = create()
+        if (inSteps(made)) making = made as InSteps<T>
+        else real = made
+      }
+      while (making) {
+        const { done, value } = making.next()
+        if (done) {
+          real = value
+          making = null
+        } else if (performance.now() >= until) return 'going'
+      }
     } catch (error) {
+      making = null
       drop('starting', error)
     }
     return !off
@@ -59,6 +74,15 @@ export function guard<T extends System>(name: string, create: () => T, wait = fa
     }
   }
   const dispose = () => {
+    // Half of one has no way to put away what it has made and is listening to, so it is finished first.
+    if (making && !off) {
+      try {
+        real = atOnce(making)
+      } catch (error) {
+        report(`${name} (starting)`, error)
+      }
+      making = null
+    }
     if (off || !real) {
       off = true
       return
@@ -95,10 +119,14 @@ export function guard<T extends System>(name: string, create: () => T, wait = fa
   return proxy
 }
 
-const starters = new WeakMap<object, () => boolean>()
+const starters = new WeakMap<object, (until?: number) => boolean | 'going'>()
 
-/** Starts a part that was asked to wait, and says whether it is running. Does nothing for one that has already started. */
-export const begin = (part: System) => starters.get(part)?.() ?? false
+/**
+ * Starts a part that was asked to wait, and says whether it is running. Does nothing for one that has already started.
+ * One made in steps stops at the first pause after `until`, by the page's clock, and is `going` until it is asked again
+ * and gets to the end.
+ */
+export const begin = (part: System, until?: number) => starters.get(part)?.(until) ?? false
 
 /** A bus on which one listener throwing does not stop the others, or whoever spoke. */
 export function guardBus(bus: Bus): Bus {

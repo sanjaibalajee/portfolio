@@ -5,9 +5,13 @@ import { tidy } from './manners'
 import { CHAT_MODES, type ChatMode } from './protocol'
 
 /** One slip as it is shown. */
-export type Leaf = { id: string; text: string; by: string; same: number; knew: number; pressed: Record<Reaction, boolean> }
+export type Leaf = { id: string; text: string; by: string; same: number; knew: number; pressed: Record<Reaction, boolean>; /** Written on this page and never sent, so nobody else has it. */ alone: boolean }
 export type Draft = { who: Who } & ({ text: string } | { first: number; second: number })
+/** Who a confession is for: everybody who visits, or nobody but this page. Settled when the writing starts, and shown beside it, so that neither can turn into the other. */
+export type Audience = 'everybody' | 'me'
 export type Sent = { id: string } | { why: Why | 'lost'; wait?: number }
+/** What became of a report. `enough` is this connection's share for a day, `gone` a slip that was down already, and `here` one nobody else ever saw. */
+export type Reported = 'sent' | 'lost' | 'enough' | 'gone' | 'here'
 
 const STALE = 60_000
 const PATIENCE = 5000
@@ -65,13 +69,14 @@ export function createBook(endpoint: string, now = Date.now) {
   const listeners = new Set<() => void>()
   let leaves: readonly Leaf[] = []
 
+  const isAlone = (id: string) => own.some(one => one.alone && one.slip.id === id)
   const settle = () => {
     const up = new Set(told.slips.map(({ id }) => id))
     own = own.filter(({ slip, at, alone }) => alone || (!up.has(slip.id) && now() - at < CATCHING_UP))
     leaves = [...own.map(({ slip }) => slip), ...told.slips].filter(({ id }) => !hidden.has(id)).map(({ id, text, who, same, knew }) => {
       const mine = { same: pressed.same.has(id), knew: pressed.knew.has(id) }
       // Whoever has pressed it sees it counted, whatever the last answer said.
-      return { id, text, by: signed(who), same: Math.max(same, Number(mine.same)), knew: Math.max(knew, Number(mine.knew)), pressed: mine }
+      return { id, text, by: signed(who), same: Math.max(same, Number(mine.same)), knew: Math.max(knew, Number(mine.knew)), pressed: mine, alone: isAlone(id) }
     })
     listeners.forEach(tell => tell())
   }
@@ -101,10 +106,7 @@ export function createBook(endpoint: string, now = Date.now) {
     settle()
   })()
 
-  const press = (id: string, how: Reaction) => {
-    const slip = own.find(one => one.slip.id === id)?.slip ?? told.slips.find(one => one.id === id)
-    if (slip) slip[how]++
-  }
+  const find = (id: string) => own.find(one => one.slip.id === id)?.slip ?? told.slips.find(one => one.id === id)
 
   settle()
   return {
@@ -132,30 +134,44 @@ export function createBook(endpoint: string, now = Date.now) {
     refresh(stale = STALE) {
       return base && (coming || now() - asked >= stale) ? refresh() : Promise.resolve()
     },
-    /** Once for each slip, ever. */
+    /** Once for each slip, ever. The server counts one for each connection, so what it says goes. */
     react(id: string, how: Reaction) {
       if (pressed[how].has(id)) return
       pressed[how].add(id)
-      press(id, how)
+      const slip = find(id)
+      if (slip) slip[how]++
       settle()
-      if (!own.some(one => one.alone && one.slip.id === id)) void send(`/${id}/${how}`, {})
+      if (isAlone(id)) return
+      void send(`/${id}/${how}`, {}).then(answer => {
+        const slip = find(id)
+        if (!slip || answer?.status !== 200 || !isCounts(answer.body)) return
+        Object.assign(slip, { same: answer.body.same, knew: answer.body.knew })
+        settle()
+      })
     },
-    /** Gone from this page at once and for good. */
-    report(id: string) {
+    /** Gone from this page at once and for good, whether or not the report gets through. If it doesn't, asking again sends it again. */
+    async report(id: string): Promise<Reported> {
+      const alone = isAlone(id)
       hidden.add(id)
       settle()
-      if (!own.some(one => one.alone && one.slip.id === id)) void send(`/${id}/report`, {})
+      if (alone) return 'here'
+      const answer = await send(`/${id}/report`, {})
+      if (answer?.status === 200) return 'sent'
+      if (answer?.status === 404) return 'gone'
+      return (answer?.body as { why?: unknown } | null | undefined)?.why === 'enough' ? 'enough' : 'lost'
     },
-    async confess(draft: Draft): Promise<Sent> {
+    async confess(draft: Draft, audience: Audience): Promise<Sent> {
       const why = 'text' in draft ? objection(draft.text) : null
       if (why) return { why }
-      if (state !== 'alone') {
-        const answer = await send('', draft)
+      if (audience === 'everybody') {
+        // Until the board has answered once, nobody has been told who will read this.
+        const answer = state === 'asking' ? null : await send('', draft)
         if (!answer) return { why: 'lost' }
         const pinned = answer.body as Pinned | null
         if (pinned && 'slip' in pinned && isSlip(pinned.slip)) {
           own.unshift({ slip: pinned.slip, at: now(), alone: false })
           settle()
+          if (state === 'alone') void refresh()
           return { id: pinned.slip.id }
         }
         return pinned && 'why' in pinned ? { why: pinned.why, wait: pinned.wait } : { why: answer.status === 429 ? 'soon' : 'lost' }

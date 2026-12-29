@@ -235,7 +235,7 @@ export function brewCoffee(stage: Stage, map: readonly Spot[], onFind: (id: stri
       for (let i = 0; i < total; i++) {
         const spot = spots[i]
         const away = Math.hypot(spot.x - x, spot.z - z)
-        if (away > SMELL || found.has(COFFEES[i].id)) continue
+        if (away > SMELL || found.has(COFFEES[i].id) || unsettled.includes(i)) continue
         if (smelt !== i) {
           smelt = i
           stage.bus.emit('say', { text: 'you can smell filter coffee', tone: 'plain' })

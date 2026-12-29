@@ -91,8 +91,8 @@ function crowShape() {
   ])
 }
 
-/** The shops and stalls: what they look like, what they sell, and what it does to you. */
-export function createShops(stage: Stage) {
+/** The shops and stalls: what they look like, what they sell, and what it does to you. Set up a little at a time. */
+export function* startShops(stage: Stage) {
   const { player, bus, air, scene } = stage
   const purse = purseOf(stage)
   const light = stage.tier === 'low'
@@ -107,11 +107,18 @@ export function createShops(stage: Stage) {
   }
 
   const detail = createDetail()
-  for (const shop of SHOPS) LAYOUT[shop.id](new Sketch(shop, null, null, null, detail))
+  for (const shop of SHOPS) {
+    LAYOUT[shop.id](new Sketch(shop, null, null, null, detail))
+    yield
+  }
   const signs = (spot: Spot) => new Sketch(spot, null, null, null, detail)
-  BOARDS.forEach((spot, i) => pinUp(signs(spot), i))
+  for (const [i, spot] of BOARDS.entries()) {
+    pinUp(signs(spot), i)
+    yield
+  }
   xeroxSigns(signs(XEROX))
   lostSign(signs(LOST))
+  yield
   const titled = (id: ShopId) => ({ title: SHOPS.find(shop => shop.id === id)?.name ?? id, items: MENUS[id] })
   const boardGeometry = new THREE.BufferGeometry()
   boardGeometry.setAttribute('position', new THREE.Float32BufferAttribute(detail.position, 3))
@@ -123,11 +130,14 @@ export function createShops(stage: Stage) {
   /** Lettering all of them in one go holds the page up. They are hung when the paint is dry, so nobody sees a blank one. */
   const paint = bitByBit(paintBoards(boardMaterial.map as ReturnType<typeof boardSheet>, { vishwas: titled('vishwas'), rishabs: titled('rishabs'), snowcube: titled('snowcube') }))
   const boards = new THREE.Mesh(boardGeometry, boardMaterial)
+  yield
   const litMaterial = new THREE.MeshBasicMaterial({ color: '#f4f6f2', side: THREE.DoubleSide })
   const lit = new THREE.Mesh(merged(detail.lit.map(part => part.toNonIndexed())), litMaterial)
+  yield
   const glass = new THREE.Mesh(
     merged(detail.glass.map(part => part.toNonIndexed())),
     new THREE.MeshLambertMaterial({ color: '#cfe3e6', transparent: true, opacity: 0.26, depthWrite: false }))
+  yield
   const fans = new THREE.InstancedMesh(fanShape(), new THREE.MeshLambertMaterial({ color: '#d8d4c8' }), Math.max(1, detail.fans.length))
   fans.count = detail.fans.length
   boards.visible = false
@@ -157,7 +167,9 @@ export function createShops(stage: Stage) {
   const order = SHOPS.map((_, i) => i)
   const away = SHOPS.map(() => 0)
 
+  yield
   const hand = createHand(stage, carriedMaterial())
+  yield
   const scoop = new THREE.Mesh(CARRIED.scoop(), hand.mesh.material)
   const strand = new THREE.Mesh(CARRIED.strand(), hand.mesh.material)
   strand.position.set(-0.04, 0.03, 0)
@@ -167,6 +179,7 @@ export function createShops(stage: Stage) {
   scoop.visible = false
   hand.mesh.add(scoop)
 
+  yield
   const crows = new THREE.InstancedMesh(crowShape(), new THREE.MeshLambertMaterial({ vertexColors: true }), CROWS)
   crows.frustumCulled = false
   crows.visible = false
@@ -567,4 +580,4 @@ export function createShops(stage: Stage) {
     },
   } satisfies System & Record<string, unknown>
 }
-export type Shops = ReturnType<typeof createShops>
+export type Shops = ReturnType<typeof startShops> extends Generator<undefined, infer Made> ? Made : never

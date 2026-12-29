@@ -1,7 +1,8 @@
 import * as THREE from 'three'
-import { createFliers } from './animals-air'
+import { startFliers } from './animals-air'
 import { createBeasts, KINDS, NATURE, type Beast, type Home, type Kind } from './animals-ground'
 import { beastMaterial, herd, shapeOf, type Herd } from './animals-shapes'
+import type { InSteps } from './bit-by-bit'
 import { GARDEN, GATE, GATE_FACING, TOWER } from './places'
 import { STONE_BENCHES, type Seat } from './seats'
 import { SHOPS } from './shop-spots'
@@ -61,8 +62,8 @@ export type Animals = System & {
   readonly beasts: readonly Beast[]
 }
 
-/** Campus dogs and cats, cows at the gate, macaques, squirrels, a peacock, and the birds and butterflies. */
-export function createAnimals(stage: Stage): Animals {
+/** Campus dogs and cats, cows at the gate, macaques, squirrels, a peacock, and the birds and butterflies, a little at a time. */
+export function* startAnimals(stage: Stage): InSteps<Animals> {
   const light = stage.tier === 'low'
   const { ground, player, camera } = stage
   // Roads near the gate, as short straight pieces, to keep the cows on the verge.
@@ -79,7 +80,9 @@ export function createAnimals(stage: Stage): Animals {
     return Math.hypot(x - ax - dx * t, z - az - dz * t) < wide
   })
   const world = createBeasts({ solid: ground.isSolid, blocked: ground.blocked, paved }, homes(light))
-  const fliers = createFliers(stage)
+  yield
+  const fliers = yield* startFliers(stage)
+  yield
   const material = beastMaterial()
   const dummy = new THREE.Object3D()
   const tint = new THREE.Color()
@@ -91,6 +94,7 @@ export function createAnimals(stage: Stage): Animals {
     if (!size) continue
     const shape = shapeOf(kind, !light)
     herds.set(kind, { herd: herd(stage.scene, `animals-${kind}`, shape.geometry, material, size, !light && kind !== 'squirrel', ['aMove', 'aGait', 'aKind']), frame: shape.frame, coats: shape.coats.map(coat => new THREE.Color(coat)), count: 0 })
+    yield
   }
 
   const prompts = new Map<Beast, Prompt>()

@@ -14,7 +14,7 @@ import { button, focus } from './ui'
 
 type Tab = 'here' | 'chat' | 'friends'
 const TABS: Record<Tab, string> = { here: "who's here", chat: 'chat', friends: 'friends' }
-const WARNING = 'strangers can read this. no real names, numbers or addresses.'
+const WARNING = 'strangers can read this. no numbers, no addresses, and nobody else\'s name.'
 const small = `min-h-11 min-w-11 touch-manipulation rounded-md border border-white/20 px-3 transition-colors hover:bg-white/10 disabled:opacity-45 ${focus}`
 
 /** Draws again when anyone comes, goes, or says something, and once a second for the distances. */
@@ -59,7 +59,7 @@ function useKeyboard(inside: React.RefObject<HTMLElement | null>) {
 
 function Row({ person, company, close }: { person: Neighbour; company: Company; close: () => void }) {
   const [more, setMore] = useState(false)
-  const { id, name, avatar, words, far, muted, followed, visit, said, closed } = person
+  const { id, ref, name, typed, avatar, words, far, muted, followed, visit, said, closed } = person
   const go = () => {
     close()
     company.goTo(id)
@@ -89,8 +89,9 @@ function Row({ person, company, close }: { person: Neighbour; company: Company; 
             close()
             company.wave(id)
           }}>wave</button>
-          <button type="button" className={small} onClick={() => company.mute({ id, name })}>mute</button>
+          <button type="button" className={small} onClick={() => company.mute({ ref, name })}>mute</button>
           {said && <button type="button" className={small} onClick={() => company.report(said)}>report</button>}
+          {typed && <button type="button" className={small} onClick={() => company.reportName({ ref, name })}>report the name</button>}
         </div>
       )}
     </li>
@@ -103,8 +104,8 @@ function Me({ me, onChange }: { me: Person; onChange: () => void }) {
     <div role="group" aria-label="you" className="-mt-1 flex items-center gap-3 border-b border-white/10 py-2.5">
       <Face avatar={me.avatar} />
       <span className="min-w-0 flex-1">
-        <span className="flex font-semibold"><span className="truncate">{me.name}</span><span className="shrink-0 whitespace-pre text-[#ffcf4a]"> · you</span></span>
-        <span className="block truncate text-xs text-white/70">the name over your head</span>
+        <span className="flex flex-wrap font-semibold"><span className="mr-[1ch] min-w-0 wrap-break-word">{me.name}</span><span className="shrink-0 whitespace-pre text-[#ffcf4a]">· you</span></span>
+        <span className="block text-xs text-white/70">the name over your head</span>
       </span>
       <button type="button" onClick={onChange} aria-label="change your name" className={small}>change</button>
     </div>
@@ -119,7 +120,7 @@ function Here({ company, close, onTab, onName }: { company: Company; close: () =
     <>
       {me && <Me me={me} onChange={onName} />}
       {people.length > 0 ? (
-        <ul aria-label="people on this campus">{people.map(person => <Row key={person.id} person={person} company={company} close={close} />)}</ul>
+        <ul aria-label="people on this campus">{people.map(person => <Row key={person.ref} person={person} company={company} close={close} />)}</ul>
       ) : (
         <div className="mt-3 rounded-lg bg-white/5 p-4">
           <p className="font-semibold">{social.together ? 'nobody else is here just now' : 'just you today'}</p>
@@ -142,9 +143,9 @@ function Here({ company, close, onTab, onName }: { company: Company; close: () =
   )
 }
 
-function Said({ line, mine, company }: { line: Line; mine: boolean; company: Company }) {
+function Said({ line, company }: { line: Line; company: Company }) {
   const [open, setOpen] = useState(false)
-  const { name, text, reach, at } = line
+  const { name, text, reach, at, mine, ref } = line
   const about = (
     <span className="flex gap-2 text-xs text-white/65"><span className="truncate">{mine ? 'you' : name}</span><span className="shrink-0">{reach === 'all' ? 'to everyone' : 'nearby'} · {since(at, company.social.now())}</span></span>
   )
@@ -154,8 +155,8 @@ function Said({ line, mine, company }: { line: Line; mine: boolean; company: Com
     <li>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={`block w-full rounded-lg px-3 py-2 text-left hover:bg-white/5 ${focus}`}>{about}{words}</button>
       {open && (
-        <div className="flex gap-1.5 px-3 pb-2">
-          <button type="button" className={small} onClick={() => company.mute({ id: line.from, name })}>mute {name}</button>
+        <div className="flex flex-wrap gap-1.5 px-3 pb-2">
+          <button type="button" className={small} onClick={() => company.mute({ ref, name })}>mute {name}</button>
           <button type="button" className={small} onClick={() => company.report(line)}>report this</button>
         </div>
       )}
@@ -173,7 +174,6 @@ function Chat({ company, inRoom }: { company: Company; inRoom: boolean }) {
   const end = useRef<HTMLLIElement>(null)
   const lines = social.lines()
   const last = lines[lines.length - 1]?.id
-  const me = social.people().find(person => person.me)?.id
 
   useEffect(() => remember('chat-told', true), [])
   useEffect(() => {
@@ -193,18 +193,18 @@ function Chat({ company, inRoom }: { company: Company; inRoom: boolean }) {
   if (social.chat === 'off') return <p className="text-white/80">chat is off for now. waving works, and so does standing next to someone.</p>
   return (
     // On a phone held sideways there is no height for all of this in one column: what was said goes on the left, what to say on the right.
-    <div data-wide className="flex min-h-0 flex-1 flex-col gap-3 [@media(max-height:640px)]:gap-2 [@media(max-height:480px)]:grid [@media(max-height:480px)]:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] [@media(max-height:480px)]:gap-3">
+    <div data-wide className={`flex min-h-0 flex-1 flex-col gap-3 [@media(max-height:640px)]:gap-2 [@media(max-height:480px)]:grid [@media(max-height:480px)]:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] [@media(max-height:480px)]:gap-3 ${notice ? '[@media(max-height:480px)]:grid-rows-[auto_minmax(0,1fr)]' : ''}`}>
+      {notice && (
+        <div className="flex shrink-0 items-center rounded-lg bg-[#ffcf4a]/15 pl-3 text-xs leading-snug text-white [@media(max-height:480px)]:col-span-2">
+          <p className="min-w-0 flex-1 py-1.5">{WARNING}</p>
+          <button type="button" onClick={() => setNotice(false)} aria-label="put the warning away" className={`grid size-11 shrink-0 touch-manipulation place-items-center rounded-md text-white/80 hover:text-white ${focus}`}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+      )}
       <div className="flex min-h-0 flex-1 flex-col gap-2">
-        {notice && (
-          <div className="flex shrink-0 items-center rounded-lg bg-[#ffcf4a]/15 pl-3 text-xs leading-snug text-white">
-            <p className="min-w-0 flex-1 py-1.5">{WARNING}</p>
-            <button type="button" onClick={() => setNotice(false)} aria-label="put the warning away" className={`grid size-11 shrink-0 touch-manipulation place-items-center rounded-md text-white/80 hover:text-white ${focus}`}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-            </button>
-          </div>
-        )}
-        <ul aria-label="what people have said" aria-live="polite" className="-mx-1 min-h-20 flex-1 overflow-y-auto overscroll-contain sm:[@media(min-height:641px)]:min-h-28">
-          {lines.length ? lines.slice(-60).map(line => <Said key={`${line.from} ${line.id}`} line={line} mine={line.from === me} company={company} />)
+        <ul aria-label="what people have said" aria-live="polite" className="-mx-1 min-h-14 flex-1 overflow-y-auto overscroll-contain sm:[@media(min-height:641px)]:min-h-28">
+          {lines.length ? lines.slice(-60).map(line => <Said key={`${line.ref} ${line.id}`} line={line} company={company} />)
             : <li className="px-1 py-2 text-white/75">{social.together ? 'quiet so far. somebody has to say it first.' : 'nobody to talk to online, but the regulars in the common room do answer.'}</li>}
           <li ref={end} aria-hidden="true" />
         </ul>
@@ -217,7 +217,7 @@ function Chat({ company, inRoom }: { company: Company; inRoom: boolean }) {
             </label>
           ))}
         </div>
-        <div ref={watchFade} className={`flex shrink-0 gap-1.5 ${fades} ${social.chat === 'on' ? 'overflow-x-auto *:shrink-0 [scrollbar-width:none] sm:max-h-36 sm:flex-wrap sm:overflow-y-auto [@media(max-height:480px)]:max-h-25' : 'max-h-[6.6rem] flex-wrap overflow-y-auto sm:max-h-60 [@media(max-height:480px)]:max-h-36'}`} aria-label="say it in one tap" role="group">
+        <div ref={watchFade} className={`flex shrink-0 gap-1.5 ${fades} ${social.chat === 'on' ? 'overflow-x-auto *:shrink-0 [scrollbar-width:none] sm:[@media(max-height:480px)]:max-h-25 sm:[@media(max-height:480px)]:flex-wrap sm:[@media(max-height:480px)]:overflow-y-auto sm:[@media(min-height:641px)]:max-h-36 sm:[@media(min-height:641px)]:flex-wrap sm:[@media(min-height:641px)]:overflow-y-auto' : 'max-h-[6.6rem] flex-wrap overflow-y-auto [@media(max-height:480px)]:max-h-36 sm:[@media(min-height:641px)]:max-h-60'}`} aria-label="say it in one tap" role="group">
           {CHAT_PHRASES.map(phrase => <button key={phrase} type="button" className={small} onClick={() => say(phrase)}>{phrase}</button>)}
         </div>
         {social.chat === 'on' && (

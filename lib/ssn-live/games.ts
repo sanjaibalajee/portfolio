@@ -11,7 +11,7 @@ const MOST = 12
 /** A time that ends when the server hears about it can't differ from the server's own by more than this. */
 const SLACK = 4000
 
-export type Player = { key: string; who: number; result: number | null; /** When their connection dropped, or 0. */ awayAt: number }
+export type Player = { key: string; who: number; /** The name they typed, if they did. */ called?: string; result: number | null; /** When their connection dropped, or 0. */ awayAt: number }
 export type Session = { id: number; kind: number; seed: number; openedAt: number; startsAt: number; endsAt: number; doneAt: number; players: Player[] }
 
 export class Games {
@@ -22,21 +22,21 @@ export class Games {
     return this.sessions.find(session => !session.doneAt && session.players.some(player => player.key === key))
   }
 
-  open(kind: number, key: string, who: number, now: number) {
+  open(kind: number, key: string, who: number, now: number, called = '') {
     this.settle(now)
     if (!GAMES[kind] || this.of(key) || this.sessions.length >= MOST) return false
     let id = 1 + Math.floor(this.random() * 60_000)
     while (this.sessions.some(session => session.id === id)) id++
     const seed = Math.floor(this.random() * 2 ** 32)
-    this.sessions.push({ id, kind, seed, openedAt: now, startsAt: 0, endsAt: 0, doneAt: 0, players: [{ key, who, result: null, awayAt: 0 }] })
+    this.sessions.push({ id, kind, seed, openedAt: now, startsAt: 0, endsAt: 0, doneAt: 0, players: [{ key, who, called, result: null, awayAt: 0 }] })
     return true
   }
 
-  join(id: number, key: string, who: number, now: number) {
+  join(id: number, key: string, who: number, now: number, called = '') {
     this.settle(now)
     const session = this.sessions.find(one => one.id === id)
     if (!session || session.startsAt || session.doneAt || this.of(key) || session.players.length >= GAMES[session.kind].most) return false
-    session.players.push({ key, who, result: null, awayAt: 0 })
+    session.players.push({ key, who, called, result: null, awayAt: 0 })
     return true
   }
 
@@ -79,12 +79,21 @@ export class Games {
     return !!player
   }
 
-  back(key: string, who: number) {
+  back(key: string) {
     const player = this.of(key)?.players.find(one => one.key === key)
-    if (!player) return false
-    player.awayAt = 0
-    player.who = who
-    return true
+    if (player) player.awayAt = 0
+    return !!player
+  }
+
+  /** Someone goes by another name now, or by another number unless that is null, in games that are over as well. True if that changes anything. */
+  rename(key: string, who: number | null, called = '') {
+    let found = false
+    for (const { players } of this.sessions) for (const player of players) {
+      if (player.key !== key || ((who === null || player.who === who) && (player.called ?? '') === called)) continue
+      Object.assign(player, { who: who ?? player.who, called })
+      found = true
+    }
+    return found
   }
 
   /** Ends what has ended and clears away what is over. True if anything changed. */

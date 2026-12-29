@@ -1,7 +1,7 @@
 /** Every message, as bytes. Shared by the browser and both servers. No DOM. */
 import { AVATAR_CODES, packAvatar, unpackAvatar } from './avatar'
 import type { Playing, Song } from './jukebox'
-import { BOARDS, EDGES, EMOTES, NAMES, PLACES_TO_BE, RIDES, SHELF_SIZE, SHELVES, TOP_SPEED, type Board } from './protocol'
+import { BOARDS, CALLED_BYTES, EDGES, EMOTES, NAMES, PLACES_TO_BE, RIDES, SHELF_SIZE, SHELVES, TOP_SPEED, type Board } from './protocol'
 
 export type State = {
   x: number
@@ -32,6 +32,8 @@ export type Profile = {
 /** `placed` is false for someone who is here but hasn't said where they stand. */
 export type Arrival = Entry & Profile & {
   name: number
+  /** What they typed for a name, or ''. */
+  called: string
   placed: boolean
   /** The same for one visitor for as long as the campus lasts, whatever they are called, and different on every campus. */
   ref: number
@@ -47,7 +49,7 @@ export type GameView = {
   startsAt: number
   endsAt: number
   done: boolean
-  players: { who: number; away: boolean; result: number | null }[]
+  players: { who: number; called?: string; away: boolean; result: number | null }[]
 }
 export type JukeboxView = { playing: Playing | null; rest: { at: number; index: number }; queue: Song[]; skips: number; skipsNeeded: number }
 
@@ -58,11 +60,13 @@ export type FromClient =
   | { type: 'probe'; stamp: number }
   | { type: 'seen'; ticks: number }
   | ({ type: 'profile' } & Profile)
-  /** Would like to be called this. */
-  | { type: 'name'; name: number }
+  /** Would like to be called this: a made-up name, and over it what they typed, or ''. The answer is a `renamed`, whatever it is. */
+  | { type: 'name'; name: number; called: string }
   | { type: 'say'; near: boolean; text: string }
   | { type: 'phrase'; near: boolean; index: number }
   | { type: 'report'; line: number }
+  /** Reports someone for the name they typed. `ref` is as in Arrival. */
+  | { type: 'accuse'; ref: number }
   | { type: 'nudge'; who: number; kind: number }
   | { type: 'song'; act: SongAct; track: number }
   | { type: 'game'; act: GameAct; value: number }
@@ -71,18 +75,18 @@ export type FromClient =
   | { type: 'shelf'; key: number; bytes: Uint8Array }
 
 export type FromServer =
-  | { type: 'hello'; now: number; slot: number; name: number; look: number; online: number; /** Index into CHAT_MODES. */ chat: number; people: Arrival[] }
+  | { type: 'hello'; now: number; slot: number; name: number; /** Your own, as in Arrival. */ ref: number; look: number; online: number; /** Index into CHAT_MODES. */ chat: number; people: Arrival[] }
   | { type: 'tick'; now: number; online: number; left: number[]; arrived: Arrival[]; changed: Change[]; moved: Entry[] }
-  | { type: 'line'; id: number; who: number; /** As in Arrival. */ ref: number; at: number; near: boolean; text: string | null; /** Index into CHAT_PHRASES when there is no text. */ phrase: number }
+  | { type: 'line'; id: number; who: number; /** As in Arrival. */ ref: number; called: string; at: number; near: boolean; text: string | null; /** Index into CHAT_PHRASES when there is no text. */ phrase: number }
   | { type: 'nudged'; who: number; kind: number }
   | { type: 'jukebox'; jukebox: JukeboxView }
   | { type: 'games'; games: GameView[] }
   | { type: 'played'; who: number; bytes: Uint8Array }
   | { type: 'silenced'; /** Milliseconds until they may type again, to the nearest second. */ left: number }
-  | { type: 'renamed'; slot: number; name: number }
+  | { type: 'renamed'; slot: number; name: number; called: string }
   | { type: 'shelf'; key: number; who: number; bytes: Uint8Array }
   | { type: 'clock'; now: number; stamp: number }
-  | { type: 'best'; slot: number; name: number; board: Board; value: number }
+  | { type: 'best'; slot: number; name: number; called: string; board: Board; value: number }
   | { type: 'bye'; code: number }
 
 const STATE = 1
@@ -100,6 +104,7 @@ const PLAY = 12
 const RESULT = 13
 const SHELF = 14
 const NAME = 15
+const ACCUSE = 16
 export const HELLO = 1
 const TICK = 2
 const CLOCK = 3
@@ -189,9 +194,34 @@ export function encodeProfile(profile: Profile) {
   return bytes
 }
 
-export const encodeName = (name: number) => new Uint8Array([NAME, name >> 8, name & 255])
-
 const encoder = new TextEncoder()
+const join = (...parts: Uint8Array[]) => {
+  const bytes = new Uint8Array(parts.reduce((size, part) => size + part.length, 0))
+  let at = 0
+  for (const part of parts) {
+    bytes.set(part, at)
+    at += part.length
+  }
+  return bytes
+}
+/** Typed names one after another, each behind its length. They follow whatever records they belong to, in the same order. */
+const packNames = (names: string[]) => join(...names.flatMap(name => {
+  const body = encoder.encode(name)
+  return [new Uint8Array([body.length]), body]
+}))
+/** Throws when there is less there than it says. */
+function unpackNames(buffer: ArrayBufferLike, at: number, count: number) {
+  const names: string[] = []
+  const decoder = new TextDecoder()
+  for (let i = 0; i < count; i++) {
+    const [size] = new Uint8Array(buffer, at, 1)
+    names.push(decoder.decode(new Uint8Array(buffer, at + 1, size)))
+    at += 1 + size
+  }
+  return { names, at }
+}
+
+export const encodeName = (name: number, called = '') => join(new Uint8Array([NAME, name >> 8, name & 255]), encoder.encode(called))
 export function encodeSay(near: boolean, text: string) {
   const body = encoder.encode(text)
   const bytes = new Uint8Array(2 + body.length)
@@ -206,6 +236,13 @@ export function encodeReport(line: number) {
   const bytes = new Uint8Array(5)
   bytes[0] = REPORT
   viewOf(bytes).setUint32(1, line)
+  return bytes
+}
+
+export function encodeAccuse(ref: number) {
+  const bytes = new Uint8Array(5)
+  bytes[0] = ACCUSE
+  viewOf(bytes).setUint32(1, ref)
   return bytes
 }
 
@@ -293,6 +330,13 @@ export function readClient(bytes: Uint8Array): FromClient | null {
 }
 
 const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false })
+const readText = (bytes: Uint8Array) => {
+  try {
+    return strict.decode(bytes)
+  } catch {
+    return null
+  }
+}
 
 function readSocial(bytes: Uint8Array, view: DataView): FromClient | null {
   const size = bytes.length
@@ -301,19 +345,21 @@ function readSocial(bytes: Uint8Array, view: DataView): FromClient | null {
       const profile = size === 1 + PROFILE_SIZE ? readProfile(view, 1) : null
       return profile && { type: 'profile', ...profile }
     }
-    case NAME:
-      return size === 3 && view.getUint16(1) < NAMES ? { type: 'name', name: view.getUint16(1) } : null
-    case SAY:
-      if (size < 3 || bytes[1] > 1) return null
-      try {
-        return { type: 'say', near: bytes[1] === 1, text: strict.decode(bytes.subarray(2)) }
-      } catch {
-        return null
-      }
+    case NAME: {
+      if (size < 3 || size > 3 + CALLED_BYTES || view.getUint16(1) >= NAMES) return null
+      const called = readText(bytes.subarray(3))
+      return called === null ? null : { type: 'name', name: view.getUint16(1), called }
+    }
+    case SAY: {
+      const text = size < 3 || bytes[1] > 1 ? null : readText(bytes.subarray(2))
+      return text === null ? null : { type: 'say', near: bytes[1] === 1, text }
+    }
     case PHRASE:
       return size === 3 && bytes[1] < 2 ? { type: 'phrase', near: bytes[1] === 1, index: bytes[2] } : null
     case REPORT:
       return size === 5 ? { type: 'report', line: view.getUint32(1) } : null
+    case ACCUSE:
+      return size === 5 ? { type: 'accuse', ref: view.getUint32(1) } : null
     case NUDGE:
       return size === 4 ? { type: 'nudge', who: view.getUint16(1), kind: bytes[3] } : null
     case SONG: {
@@ -351,7 +397,7 @@ function writeArrival(view: DataView, at: number, arrival: Arrival) {
   view.setUint32(at + 2 + PROFILE_SIZE + ENTRY_SIZE, arrival.ref)
 }
 
-const HELLO_SIZE = 22
+const HELLO_SIZE = 26
 export function encodeHello(hello: Omit<Extract<FromServer, { type: 'hello' }>, 'type'>) {
   const bytes = new Uint8Array(HELLO_SIZE + hello.people.length * ARRIVAL_SIZE)
   const view = viewOf(bytes)
@@ -363,14 +409,16 @@ export function encodeHello(hello: Omit<Extract<FromServer, { type: 'hello' }>, 
   view.setUint8(19, hello.online)
   view.setUint8(20, hello.chat)
   view.setUint8(21, hello.people.length)
+  view.setUint32(22, hello.ref)
   hello.people.forEach((person, i) => writeArrival(view, HELLO_SIZE + i * ARRIVAL_SIZE, person))
-  return bytes
+  return join(bytes, packNames(hello.people.map(({ called }) => called)))
 }
 
 const TICK_SIZE = 13
 export function encodeTick(tick: Omit<Extract<FromServer, { type: 'tick' }>, 'type'>) {
   const { left, arrived, changed, moved } = tick
-  const bytes = new Uint8Array(TICK_SIZE + left.length + arrived.length * ARRIVAL_SIZE + changed.length * CHANGE_SIZE + moved.length * ENTRY_SIZE)
+  const names = packNames(arrived.map(({ called }) => called))
+  const bytes = new Uint8Array(TICK_SIZE + left.length + arrived.length * ARRIVAL_SIZE + names.length + changed.length * CHANGE_SIZE + moved.length * ENTRY_SIZE)
   const view = viewOf(bytes)
   view.setUint8(0, TICK)
   view.setFloat64(1, tick.now)
@@ -384,6 +432,8 @@ export function encodeTick(tick: Omit<Extract<FromServer, { type: 'tick' }>, 'ty
     writeArrival(view, at, person)
     at += ARRIVAL_SIZE
   }
+  bytes.set(names, at)
+  at += names.length
   for (const change of changed) {
     view.setUint8(at, change.slot)
     writeProfile(view, at + 1, change)
@@ -397,9 +447,9 @@ export function encodeTick(tick: Omit<Extract<FromServer, { type: 'tick' }>, 'ty
 }
 
 const LINE_SIZE = 20
-export function encodeLine({ id, who, ref, at, near, text, phrase }: Omit<Extract<FromServer, { type: 'line' }>, 'type'>) {
+export function encodeLine({ id, who, ref, called, at, near, text, phrase }: Omit<Extract<FromServer, { type: 'line' }>, 'type'>) {
   const body = text === null ? new Uint8Array([phrase]) : encoder.encode(text)
-  const bytes = new Uint8Array(LINE_SIZE + body.length)
+  const bytes = new Uint8Array(LINE_SIZE)
   const view = viewOf(bytes)
   view.setUint8(0, LINE)
   view.setUint32(1, id)
@@ -407,8 +457,7 @@ export function encodeLine({ id, who, ref, at, near, text, phrase }: Omit<Extrac
   view.setFloat64(7, at)
   view.setUint8(15, Number(near) | (text === null ? 2 : 0))
   view.setUint32(16, ref)
-  bytes.set(body, LINE_SIZE)
-  return bytes
+  return join(bytes, packNames([called]), body)
 }
 
 export const encodeNudged = (who: number, kind: number) => new Uint8Array([NUDGED, who >> 8, who & 255, kind])
@@ -416,7 +465,7 @@ export function encodeSilenced(left: number) {
   const seconds = Math.min(0xffff, Math.max(0, Math.ceil(left / 1000)))
   return new Uint8Array([SILENCED, seconds >> 8, seconds & 255])
 }
-export const encodeRenamed = (slot: number, name: number) => new Uint8Array([RENAMED, slot, name >> 8, name & 255])
+export const encodeRenamed = (slot: number, name: number, called: string) => join(new Uint8Array([RENAMED, slot, name >> 8, name & 255]), packNames([called]))
 
 export function encodePlayed(who: number, play: Uint8Array) {
   const bytes = new Uint8Array(3 + play.length)
@@ -451,7 +500,7 @@ export function encodeJukebox({ playing, rest, queue, skips, skipsNeeded }: Juke
     view.setUint16(47 + i * SONG_SIZE, by)
     view.setUint8(49 + i * SONG_SIZE, votes)
   })
-  return bytes
+  return join(bytes, packNames([playing, ...queue].map(song => song?.called ?? '')))
 }
 
 const GAME_SIZE = 25
@@ -478,8 +527,11 @@ export function encodeGames(games: GameView[]) {
       at += PLAYER_SIZE
     }
   }
-  return bytes
+  return join(bytes, packNames(games.flatMap(({ players }) => players.map(({ called }) => called ?? ''))))
 }
+
+/** Left out when there is none. */
+const named = (called: string | undefined) => (called ? { called } : {})
 
 function readGames(view: DataView): GameView[] {
   const games: GameView[] = []
@@ -497,18 +549,22 @@ function readGames(view: DataView): GameView[] {
     }
     games.push(game)
   }
+  const players = games.flatMap(game => game.players)
+  unpackNames(view.buffer, at, players.length).names.forEach((called, i) => Object.assign(players[i], named(called)))
   return games
 }
 
 function readJukebox(view: DataView): JukeboxView {
   const track = view.getFloat64(1)
+  const size = view.getUint16(37)
+  const { names: [first, ...names] } = unpackNames(view.buffer, 39 + size * SONG_SIZE, 1 + size)
   return {
-    playing: track ? { track, by: view.getUint16(9), startedAt: view.getFloat64(11) } : null,
+    playing: track ? { track, by: view.getUint16(9), ...named(first), startedAt: view.getFloat64(11) } : null,
     rest: { at: view.getFloat64(19), index: view.getFloat64(27) },
     skips: view.getUint8(35),
     skipsNeeded: view.getUint8(36),
-    queue: Array.from({ length: view.getUint16(37) }, (_, i) => ({
-      track: view.getFloat64(39 + i * SONG_SIZE), by: view.getUint16(47 + i * SONG_SIZE), votes: view.getUint8(49 + i * SONG_SIZE),
+    queue: Array.from({ length: size }, (_, i) => ({
+      track: view.getFloat64(39 + i * SONG_SIZE), by: view.getUint16(47 + i * SONG_SIZE), ...named(names[i]), votes: view.getUint8(49 + i * SONG_SIZE),
     })),
   }
 }
@@ -522,7 +578,7 @@ export function encodeClock(now: number, stamp: number) {
   return bytes
 }
 
-export function encodeBest(slot: number, name: number, board: Board, value: number) {
+export function encodeBest(slot: number, name: number, called: string, board: Board, value: number) {
   const bytes = new Uint8Array(9)
   const view = viewOf(bytes)
   view.setUint8(0, BEST)
@@ -530,7 +586,7 @@ export function encodeBest(slot: number, name: number, board: Board, value: numb
   view.setUint16(2, name)
   view.setUint8(4, BOARDS.indexOf(board))
   view.setUint32(5, value)
-  return bytes
+  return join(bytes, packNames([called]))
 }
 
 /** Why the connection is about to close. A close code can take seconds to reach the page; this doesn't. */
@@ -550,26 +606,26 @@ export function readServer(buffer: ArrayBuffer): FromServer | null {
   }
   const arrivals = (at: number, count: number) => {
     const people: Arrival[] = []
+    const { names, at: end } = unpackNames(buffer, at + count * ARRIVAL_SIZE, count)
     for (let i = 0; i < count; i++, at += ARRIVAL_SIZE) {
       const found = entry(at + 2 + PROFILE_SIZE)
       const profile = readProfile(view, at + 2)
-      if (found && profile) people.push({ ...found, ...profile, name: view.getUint16(at), placed: found.age !== NOT_PLACED * 2, ref: view.getUint32(at + 2 + PROFILE_SIZE + ENTRY_SIZE) })
+      if (found && profile) people.push({ ...found, ...profile, name: view.getUint16(at), called: names[i], placed: found.age !== NOT_PLACED * 2, ref: view.getUint32(at + 2 + PROFILE_SIZE + ENTRY_SIZE) })
     }
-    return people
+    return { people, end }
   }
   try {
     switch (view.getUint8(0)) {
       case HELLO:
         return {
-          type: 'hello', now: view.getFloat64(1), slot: view.getUint8(9), name: view.getUint16(10), look: readLook(view, 12) ?? 0,
-          online: view.getUint8(19), chat: view.getUint8(20), people: arrivals(HELLO_SIZE, view.getUint8(21)),
+          type: 'hello', now: view.getFloat64(1), slot: view.getUint8(9), name: view.getUint16(10), ref: view.getUint32(22), look: readLook(view, 12) ?? 0,
+          online: view.getUint8(19), chat: view.getUint8(20), people: arrivals(HELLO_SIZE, view.getUint8(21)).people,
         }
       case TICK: {
         const [gone, came, changes] = [view.getUint8(10), view.getUint8(11), view.getUint8(12)]
         const left = Array.from(new Uint8Array(buffer, TICK_SIZE, gone))
-        let at = TICK_SIZE + gone
-        const arrived = arrivals(at, came)
-        at += came * ARRIVAL_SIZE
+        const { people: arrived, end } = arrivals(TICK_SIZE + gone, came)
+        let at = end
         const changed: Change[] = []
         for (let i = 0; i < changes; i++, at += CHANGE_SIZE) {
           const profile = readProfile(view, at + 1)
@@ -584,10 +640,11 @@ export function readServer(buffer: ArrayBuffer): FromServer | null {
       }
       case LINE: {
         const flags = view.getUint8(15)
-        const body = new Uint8Array(buffer, LINE_SIZE)
+        const { names: [called], at } = unpackNames(buffer, LINE_SIZE, 1)
+        const body = new Uint8Array(buffer, at)
         return {
-          type: 'line', id: view.getUint32(1), who: view.getUint16(5), ref: view.getUint32(16), at: view.getFloat64(7), near: (flags & 1) > 0,
-          text: flags & 2 ? null : new TextDecoder().decode(body), phrase: flags & 2 ? view.getUint8(LINE_SIZE) : 0,
+          type: 'line', id: view.getUint32(1), who: view.getUint16(5), ref: view.getUint32(16), called, at: view.getFloat64(7), near: (flags & 1) > 0,
+          text: flags & 2 ? null : new TextDecoder().decode(body), phrase: flags & 2 ? view.getUint8(at) : 0,
         }
       }
       case NUDGED:
@@ -601,7 +658,7 @@ export function readServer(buffer: ArrayBuffer): FromServer | null {
       case SILENCED:
         return { type: 'silenced', left: view.getUint16(1) * 1000 }
       case RENAMED:
-        return { type: 'renamed', slot: view.getUint8(1), name: view.getUint16(2) }
+        return { type: 'renamed', slot: view.getUint8(1), name: view.getUint16(2), called: unpackNames(buffer, 4, 1).names[0] }
       case SHELVED:
         return { type: 'shelf', key: view.getUint8(1), who: view.getUint16(2), bytes: new Uint8Array(buffer.slice(4)) }
       case BYE:
@@ -610,7 +667,7 @@ export function readServer(buffer: ArrayBuffer): FromServer | null {
         return { type: 'clock', now: view.getFloat64(1), stamp: view.getUint32(9) }
       case BEST: {
         const board = BOARDS[view.getUint8(4)]
-        return board ? { type: 'best', slot: view.getUint8(1), name: view.getUint16(2), board, value: view.getUint32(5) } : null
+        return board ? { type: 'best', slot: view.getUint8(1), name: view.getUint16(2), called: unpackNames(buffer, 9, 1).names[0], board, value: view.getUint32(5) } : null
       }
     }
   } catch {

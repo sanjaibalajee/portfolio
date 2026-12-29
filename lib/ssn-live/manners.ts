@@ -30,7 +30,7 @@ const LOOKALIKES: Record<string, string> = {
   օ: 'o', ս: 'u', ո: 'n', հ: 'h', ց: 'g', զ: 'q', ð: 'd', þ: 'p', ħ: 'h', ŧ: 't', ƙ: 'k', ɓ: 'b', ɗ: 'd', ɠ: 'g', ŋ: 'n', ɩ: 'i', ʋ: 'v', ʊ: 'u', ɛ: 'e', ɔ: 'c', ƈ: 'c', ç: 'c', '¢': 'c',
   ɐ: 'a', ǝ: 'e', ə: 'e', ɟ: 'f', ɥ: 'h', ɯ: 'm', ɹ: 'r', ʇ: 't', ʌ: 'v', ʍ: 'w', ʞ: 'k', ᴉ: 'i',
 }
-const SIGNS: Record<string, string> = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 6: 'g', 7: 't', 8: 'b', 9: 'g', '@': 'a', $: 's', '!': 'i', '|': 'i', '€': 'e', '+': 't' }
+export const SIGNS: Record<string, string> = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 6: 'g', 7: 't', 8: 'b', 9: 'g', '@': 'a', $: 's', '!': 'i', '|': 'i', '€': 'e', '+': 't' }
 
 /** 🇫 and 🅰 and their like, which NFKC leaves alone. */
 const framed = (letter: string) => {
@@ -39,7 +39,7 @@ const framed = (letter: string) => {
   return at < 0 ? letter : String.fromCharCode(97 + at)
 }
 
-const plain = (text: string) =>
+export const plain = (text: string) =>
   Array.from(text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').normalize('NFC').toLowerCase(), letter => LOOKALIKES[letter] ?? framed(letter)).join('')
 
 /**
@@ -53,7 +53,7 @@ export const hide = (words: string[]) => btoa(String.fromCharCode(...new TextEnc
 export const reveal = (hidden: string) => new TextDecoder().decode(Uint8Array.from(atob(hidden), letter => letter.charCodeAt(0) ^ MASK)).split('\n').filter(Boolean)
 
 /** Any letter may be dragged out, but doubled ones must be doubled: that is all that separates some of these from a country. */
-const dragged = (word: string) => word.replace(/(\p{L}\p{M}*)\1*/gu, (run, letter: string) => `${letter.length > 1 ? `(?:${letter})` : letter}{${run.length / letter.length},}`)
+export const dragged = (word: string) => word.replace(/(\p{L}\p{M}*)\1*/gu, (run, letter: string) => `${letter.length > 1 ? `(?:${letter})` : letter}{${run.length / letter.length},}`)
 
 type Rules = { word: RegExp; whole: Set<string>; phrases: string[] }
 let rules: Rules | undefined
@@ -97,7 +97,13 @@ const THEIR = '(?:your|ur|his|her|their)'
 const PLACE = '(?:the |this |our |your )?(?:college|campus|hostel|school|building|block|canteen|mess|library|temple|mosque|church|bus)'
 const GROUP = '(?:muslims?|hindus?|christians?|sikhs?|jains?|jews?|brahmins?|dalits?|gays?|lesbians?|transgenders?|north ?indians?|south ?indians?|northies|biharis?|mallus?)'
 const AMONG = '(?:(?:are|is|r|all|these|people|guys|boys|girls|students|fellows|always|so|such|just|only|the|of) ){0,3}'
+/** Somebody who has made up their mind, unlike `i hurt her and never said sorry`, `i will never hurt you` or `this exam is going to hurt you`. */
+const ANY = '(?: (?!not |never |stop |try |let )\\p{L}+)'
+const WILL = `(?<!(?:afraid|scared|worried|sorry) )(?:i will|ill|we will|i shall|imma|i want to|i wanna|(?:(?:im|i am|we are)${ANY}? |(?<=^ ))(?:going to|gonna|about to))${ANY}{0,2}`
+const FEELINGS = '(?:feelings?|hearts?|sentiments?|egos?|pride|chances?|marks|grades?|cgpa|brain|heads?|eyes|ears)'
 const UNSAFE = [
+  `${WILL} (?:hurt|harm|injure|attack|assault|punch|thrash) ${SOMEBODY}(?! ${FEELINGS} )`,
+  `${WILL} hit ${SOMEBODY}(?! (?:up|with|back) )|${WILL} make (?:you|u|him|her|them) (?:bleed|suffer)`,
   `${MEANS_TO} (?:kill|murder|stab|strangle|behead|lynch|shoot) ${SOMEBODY}(?! an? )`,
   `(?:hope (?:you|u|he|she|they)|(?:you|u|he|she|they) (?:should|must|deserves? to)) (?:just )?(?:dies?|rot)`,
   `(?:beat|bash) (?:you|u|him|her|them) up`,
@@ -148,15 +154,40 @@ export function isRude(text: string) {
   return /\u{1f595}/u.test(text) || phrases.some(phrase => sentence.includes(` ${phrase} `)) || UNSAFE.some(pattern => pattern.test(sentence))
 }
 
-/** Every alphabet the list above has words in. The lookalikes have been read as plain letters by then, and a single π is no word. */
+/** Every alphabet the list above has words in. */
+export const SCRIPTS = ['Latin', 'Tamil', 'Devanagari'] as const
+const READ = new RegExp(`^[${SCRIPTS.map(script => `\\p{Script=${script}}`).join('')}\\p{Script=Inherited}]+$`, 'u')
+/** Whether it is all in those. The lookalikes have been read as plain letters by then, and a single π is no word. */
 export const isRead = (text: string) =>
-  (plain(text).match(/[\p{L}\p{M}]+/gu) ?? []).every(run => letters(run).replace(/\p{M}/gu, '').length < 2 || /^[\p{Script=Latin}\p{Script=Tamil}\p{Script=Devanagari}\p{Script=Inherited}]+$/u.test(run))
+  (plain(text).match(/[\p{L}\p{M}]+/gu) ?? []).every(run => letters(run).replace(/\p{M}/gu, '').length < 2 || READ.test(run))
 
 const NUMBERS = '(?:zero|one|two|three|four|five|six|seven|eight|nine|oh|double|triple)'
+/** What links end in. The second lot are words that also begin a sentence, so only one right against the dot counts. */
+const ENDINGS = 'com|net|org|info|online|site|xyz|link|shop|live|club|gg|app|dev|edu|gov'
+const WORDY = 'school|university|academy|institute|education|blog|page|website|web|store|tech|cloud|digital|media|social|chat|email|fun|games?|zone|host|press|studio|design|biz|mobi|network|agency|company|systems|solutions|services|center|guru|ninja|wiki|video|photos|pics|gallery|moe|lol|sbs|buzz|icu|top|vip|click|cyou|asia|pro|bio|ink|rocks|cafe|events|community|foundation|onion'
+/** Between the parts of a number: up to three signs with no spaces, or one sign, not a comma, with. */
+const GAP = '(?:[^\\p{L}\\p{N}\\s]{0,3}|\\s{0,2}[^\\p{L}\\p{N}\\s,]?\\s{0,2})'
+const TIGHT = '[^\\p{L}\\p{N}\\s]{0,3}'
+const BRANCH = '(?:cse?|ece?|eee?|mech?|civil|bme?|chem?)'
+/** These are little words as well, so `he got 90, me 30` has to be told from a roll number. */
+const SHORT_BRANCH = '(?:it|me|ce|ch|bm)'
+/** Register and roll numbers, however they are cut up: 21cse045 and 21.cse.045, cse21045, it21045, but not a batch, as in cse 2025. */
+const ROLLS = [
+  `(?<![\\p{L}\\p{N}])\\d{2,4}(?:${TIGHT}${BRANCH}${TIGHT}[a-z]?${TIGHT}\\d{1,4}|${GAP}${BRANCH}${GAP}(?:[a-z]${GAP})?\\d{2,4})(?![\\p{L}\\p{N}])`,
+  `(?<![\\p{L}\\p{N}])\\d{2,4}(?:${TIGHT}${SHORT_BRANCH}${TIGHT}[a-z]?${TIGHT}\\d{1,4}|${GAP}${SHORT_BRANCH}${GAP}(?:[a-z]${GAP})?0\\d{1,2})(?![\\p{L}\\p{N}])`,
+  `(?<![\\p{L}\\p{N}])${BRANCH}${GAP}(?:\\d{5,6}|(?!20\\d\\d)\\d{2}(?:[^\\p{L}\\p{N}\\s]{1,3}|\\s)\\d{2,4})(?![\\p{L}\\p{N}])`,
+  `(?<![\\p{L}\\p{N}])${SHORT_BRANCH}(?:\\d{3,6}|${TIGHT}\\d{2}${TIGHT}\\d{3,4})(?![\\p{L}\\p{N}])`,
+  '\\b(?:roll|reg(?:ister|d|n)?|registration|enrol?l?ment)\\s*(?:no|num|number|id|#)\\W*(?:is|was)?\\W*\\d',
+  '\\b(?:my|his|her|their|your) (?:roll|reg) (?:is|was)\\W*\\d',
+].map(pattern => new RegExp(pattern, 'u'))
+/** 8:30 and 21:45 are the time, and several of them in a row are still no phone number. */
+export const withoutTimes = (text: string) => text.replace(/(?<![\d:])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])/g, ' then ')
+
 const CONTACT = [
   /(?:https?|ftp):|:\/\/|www\s*\./,
-  /[\p{L}\p{N}-]+\s*(?:\.|\(dot\)|\[dot\]|\bdot\b)\s*(?:com|net|org|info|online|site|xyz|link|shop|live|club|gg|app|dev|edu|gov)\b/u,
-  /[\p{L}\p{N}-]{4,}\.(?:in|me|co|io|ly|tv|to|ai|us|uk|ru)\b/u,
+  new RegExp(`[\\p{L}\\p{N}-]+\\s*(?:\\.|\\(dot\\)|\\[dot\\]|\\bdot\\b)\\s*(?:${ENDINGS})\\b`, 'u'),
+  new RegExp(`[\\p{L}\\p{N}-]+(?:\\s?\\.|\\s*(?:\\(dot\\)|\\[dot\\]|\\bdot\\b)\\s*)(?:${WORDY})\\b`, 'u'),
+  /[\p{L}\p{N}-]{4,}\.(?:in|me|co|io|ly|tv|to|ai|us|uk|ru|cc|eu|de|fr|nl|pk|lk|sg|ae|ca|nz|au|gl|gd|sh|pw|vc|ws|fm|tk|ml|gq|cf|su)\b/u,
   /[\p{L}\p{N}-]+\.[a-z]{2,}\/\S/u,
   /@\s?[\p{L}\p{N}_.]{2,}/u,
   /\b(?:hxxps?|bit ly|t me|wa me|tinyurl)\b/,
@@ -168,7 +199,7 @@ const CONTACT = [
   new RegExp(`(?:\\b${NUMBERS}\\b[\\s,.-]*){7,}`),
 ]
 
-/** Links, addresses, handles and phone numbers. */
+/** Links, addresses, handles, phone and roll numbers. */
 export function givesContact(text: string) {
   // The box and the ring round a 9️⃣ go first.
   const read = plain(text).replace(/[\ufe0f\u20e3]/g, '').replace(/\p{Nd}/gu, digit => {
@@ -181,10 +212,12 @@ export function givesContact(text: string) {
     }
     return digit >= '0' && digit <= '9' ? digit : String(value % 10)
   })
-  if (CONTACT.some(pattern => pattern.test(read))) return true
-  if (/\d(?:[\s().,+/_-]*\d){7,}|(?<!\d)\d(?:[^\p{L}\p{N}]{1,3}\d(?!\d)){7,}/u.test(read)) return true
+  if (CONTACT.some(pattern => pattern.test(read)) || ROLLS.some(pattern => pattern.test(read))) return true
+  // Whatever stands between the digits, as there is always one more sign to try.
+  const counted = withoutTimes(read)
+  if (/\d(?:[^\p{L}\p{N}]*\d){7,}|(?<!\d)\d(?:[^\p{L}\p{N}]{1,3}\d(?!\d)){7,}/u.test(counted)) return true
   // Some of it in words, or an o for a zero.
-  const said = read.replace(new RegExp(`\\b${NUMBERS}\\b`, 'g'), '0').match(/[\doil](?:[\s().,+/_-]*[\doil]){7,}/g) ?? []
+  const said = counted.replace(new RegExp(`\\b${NUMBERS}\\b`, 'g'), '0').match(/[\doil](?:[^\p{L}\p{N}]*[\doil]){7,}/gu) ?? []
   return said.some(run => run.replace(/\D/g, '').length > 6)
 }
 

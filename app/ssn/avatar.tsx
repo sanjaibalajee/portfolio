@@ -1,22 +1,23 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Dices, Undo2 } from 'lucide-react'
 import { AVATAR_PARTS, type Avatar as Look, type AvatarPart } from '@/lib/ssn-live/avatar'
-import { NAME_FIRST, NAME_SECOND, nameOf } from '@/lib/ssn-live/protocol'
+import { NAME_FIRST, NAME_SECOND, nameOf, shownName } from '@/lib/ssn-live/protocol'
 import { dressingOf } from '@/lib/ssn-world/dressing'
 import { paintNote, paintPoster } from '@/lib/ssn-world/dressing-posters'
 import {
-  cleanNote, dress, lookCode, lookOf, nameIndex, nameParts, NOTE_LENGTH, openWardrobe, PALETTE, POSTER_NAMES, readLook, READY_MADE, savedName, saveName, stepGrid,
+  cleanNote, dress, lookCode, lookOf, nameIndex, nameParts, NOTE_LENGTH, openWardrobe, PALETTE, POSTER_NAMES, readLook, READY_MADE, saveCalled, savedCalled, savedName, saveName, stepGrid,
   surprise, undo, WALL_SLOTS, wear, type Pin, type Swatch, type Wardrobe,
 } from '@/lib/ssn-world/dressing-store'
 import { Doll, type Crop } from './avatar-doll'
 import { createPreview, type Preview } from './avatar-preview'
 import { fades, watchFade } from './looks'
 import { myAvatar, wearAvatar } from './me'
+import { judge } from './name-rules'
 import type { SheetProps } from './panels'
 import { copy } from './safety'
-import { asked as wanted } from './social-read'
+import { asked as wanted, circleOf } from './social-read'
 import { button, focus } from './ui'
 
 const TABS = ['ready', 'hair', 'face', 'top', 'bottom', 'shoes', 'extras', 'body', 'costume', 'you', 'room'] as const
@@ -188,18 +189,44 @@ function Room({ world, close }: Pick<SheetProps, 'world' | 'close'>) {
   )
 }
 
-function Name() {
+function Name({ world }: Pick<SheetProps, 'world'>) {
   const [name, setName] = useState(() => savedName())
+  const [text, setText] = useState(savedCalled)
+  const [said, setSaid] = useState('')
   const { first, second } = nameParts(name)
+  const social = circleOf(world)?.social
+  // What the others see, which is up to the server: there may be another ravi here.
+  const seen = useSyncExternalStore(
+    useCallback(changed => social?.onPeople(changed) ?? (() => {}), [social]),
+    () => social?.people().find(person => person.me)?.name ?? shownName(name, judge(savedCalled()).called),
+  )
   const choose = (next: number) => {
+    saveCalled('')
+    setText('')
+    setSaid('')
     saveName(next)
     setName(next)
+  }
+  const go = (event: React.FormEvent) => {
+    event.preventDefault()
+    const { called, says } = judge(text)
+    setSaid(says)
+    if (says) return
+    saveCalled(called)
+    setText(called)
   }
   const select = `min-h-11 min-w-0 flex-1 rounded-lg border border-white/25 bg-[#1b2329] px-2 text-base sm:text-sm ${focus}`
   return (
     <>
-      <p aria-live="polite" className="text-lg font-semibold text-[#ffcf4a]">{nameOf(name)}</p>
-      <div className="mt-3 flex gap-2">
+      <p aria-live="polite" className="truncate text-lg font-semibold text-[#ffcf4a]">{seen}</p>
+      <p id="ssn-name-note" role="status" className={`mt-1 text-xs ${said ? 'text-[#ffb0a5]' : 'text-white/65'}`}>{said || 'everyone here sees it, crows too.'}</p>
+      <form className="mt-2 flex gap-2" onSubmit={go}>
+        <input value={text} onChange={event => setText(event.target.value)} maxLength={120} aria-label="your name" aria-describedby="ssn-name-note" placeholder="your name" enterKeyHint="done" autoComplete="off" autoCapitalize="words" autoCorrect="off" spellCheck={false}
+          className={`min-h-11 min-w-0 flex-1 rounded-lg border border-white/25 bg-black/30 px-3 text-base placeholder:text-white/65 sm:text-sm ${focus}`} />
+        <button type="submit" className={button.quiet}>use it</button>
+      </form>
+      <h3 className={heading}>or go by a made-up one</h3>
+      <div className="flex gap-2">
         <select aria-label="first word" value={first} onChange={event => choose(nameIndex(Number(event.target.value), second))} className={select}>
           {NAME_FIRST.map((word, i) => <option key={word} value={i}>{word}</option>)}
         </select>
@@ -209,7 +236,6 @@ function Name() {
         <button type="button" aria-label="any name" title="any name" onClick={() => choose(nameIndex(Math.floor(Math.random() * NAME_FIRST.length), Math.floor(Math.random() * NAME_SECOND.length)))}
           className={`grid size-11 shrink-0 place-items-center rounded-lg border border-white/30 hover:bg-white/10 ${focus}`}><Dices size={18} aria-hidden="true" /></button>
       </div>
-      <p className="mt-2 text-xs text-white/65">two words from the lists, so nobody has to moderate a name.</p>
     </>
   )
 }
@@ -281,7 +307,7 @@ export default function Avatar({ world, close }: SheetProps) {
   }, [tab])
   const [forName] = useState(tab === 'you')
   useEffect(() => {
-    if (forName) document.querySelector<HTMLElement>('#ssn-outfit-panel select')?.focus({ preventScroll: true })
+    if (forName) document.querySelector<HTMLElement>('#ssn-outfit-panel input')?.focus({ preventScroll: true })
   }, [forName])
 
   const change = (next: Wardrobe, mood: 'hop' | 'spin' | null = 'hop') => {
@@ -348,7 +374,7 @@ export default function Avatar({ world, close }: SheetProps) {
             const picture = tabPicture(name, look)
             return (
               <button key={name} id={`ssn-outfit-${name}`} type="button" role="tab" aria-selected={tab === name} aria-controls="ssn-outfit-panel" tabIndex={tab === name ? 0 : -1} onClick={() => setTab(name)}
-                className={`flex min-w-0 shrink-0 touch-manipulation [@media(max-height:480px)]:w-[3.4rem] flex-col items-center gap-0.5 rounded-lg border pb-1 pt-0.5 text-[11px] leading-tight ${focus} ${tab === name ? 'border-transparent bg-white/15 font-semibold text-white' : 'border-transparent text-white/75 hover:bg-white/10'}`}>
+                className={`flex min-w-0 shrink-0 touch-manipulation [@media(max-height:480px)]:w-[3.15rem] flex-col items-center gap-0.5 rounded-lg border pb-1 pt-0.5 text-[11px] leading-tight ${focus} ${tab === name ? 'border-transparent bg-white/15 font-semibold text-white' : 'border-transparent text-white/75 hover:bg-white/10'}`}>
                 {name === 'room' ? <Cot className="size-9" /> : <Doll avatar={picture.look} crop={picture.crop} className="size-9" />}
                 {TAB_NAMES[name]}
               </button>
@@ -365,7 +391,7 @@ export default function Avatar({ world, close }: SheetProps) {
               {i => (
                 <>
                   <Doll avatar={lookOf(READY_MADE[i].look)} className="size-full pb-5" />
-                  <span className="absolute inset-x-0 bottom-0 truncate bg-black/55 px-1 py-0.5 text-center text-[11px]">{READY_MADE[i].name}</span>
+                  <span className="absolute inset-x-0 bottom-0 bg-black/55 px-1 py-0.5 text-center text-[11px] leading-tight text-balance">{READY_MADE[i].name}</span>
                 </>
               )}
             </Grid>
@@ -413,7 +439,7 @@ export default function Avatar({ world, close }: SheetProps) {
             <p className="mt-2 text-xs text-white/65">a costume goes over everything. picking clothes takes it off.</p>
           </>
         )}
-        {tab === 'you' && <Name />}
+        {tab === 'you' && <Name world={world} />}
         {tab === 'room' && <Room world={world} close={close} />}
       </div>
     </div>

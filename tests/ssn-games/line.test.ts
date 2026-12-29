@@ -15,7 +15,7 @@ function pair() {
   const shelf = new Map<number, Uint8Array>();
   const seats = [4, 9].map(name => ({ name, on: true, changed: [] as (() => void)[], heard: [] as ((key: number, bytes: Uint8Array, from: number) => void)[] }));
   type Seat = (typeof seats)[number];
-  const person = (seat: Seat, me: boolean): Person => ({ id: seat.name + 1, name: "", avatar: unpackAvatar(0), at: { x: 1, z: 1 }, where: "campus", me, closed: false });
+  const person = (seat: Seat, me: boolean): Person => ({ id: seat.name + 1, ref: seat.name + 1, name: "", avatar: unpackAvatar(0), at: { x: 1, z: 1 }, where: "campus", me, closed: false });
   const tellAll = () => seats.forEach(seat => seat.changed.forEach(changed => changed()));
   const pages = seats.map(seat => {
     const social = {

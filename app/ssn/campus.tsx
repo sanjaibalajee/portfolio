@@ -6,6 +6,7 @@ import { ArrowLeft, Camera, Menu, MessageCircle } from 'lucide-react'
 import { randomAvatar } from '@/lib/ssn-live/avatar'
 import { EMOTES } from '@/lib/ssn-live/protocol'
 import type { Campus as CampusMap, Frame, World } from '@/lib/ssn-world'
+import { oneByOne, unlessCalledOff } from '@/lib/ssn-world/called-off'
 import { handling } from '@/lib/ssn-world/controls-settings'
 import type { KeyId } from '@/lib/ssn-world/controls-keys'
 import { ROOM_ID as COMMON_ROOM } from '@/lib/ssn-world/common-room-plan'
@@ -22,8 +23,10 @@ import { aloneOnPage } from './alone'
 import { arrive, tieOf, walkTo, type Target } from './arrive'
 import { Choices } from './choices'
 import { Controls, Way } from './controls'
+import { COVERED, hideCovered } from './covered'
 import { watchDialogs } from './dialogs'
 import { act, stop } from './doing'
+import { gamesOf } from './games-badge'
 import { meaningNow, watchHands } from './hands'
 import { GoToButton } from './goto-button'
 import { Intro } from './intro'
@@ -43,7 +46,7 @@ import { openChat } from './social-read'
 import { joinFriend, saveStart, type StartId } from './start'
 import { Status } from './status'
 import { isTab } from './tabs'
-import { createTicker } from './ticker'
+import { createTicker, useFrame } from './ticker'
 import { focus, glass, IconButton, letGo, ViewButton } from './ui'
 import { Emotes } from './wheel'
 
@@ -63,18 +66,17 @@ const LATER = {
   games: piece(() => import('./games-hud').then(from => from.GamesHud)),
   flat: piece(() => import('./map').then(from => from.FlatMap)),
 }
-/** Brings them all down, one after another, when the page has nothing better to do. */
-const fetchLater = async () => {
-  for (const each of Object.values(LATER)) {
-    await new Promise<unknown>(done => (typeof requestIdleCallback === 'function' ? requestIdleCallback(done, { timeout: 1500 }) : setTimeout(done, 200)))
-    await each.fetch().catch(() => {})
-  }
-}
-const ROOM_PARTS: Record<string, Part> = { [MY_ROOM]: 'dressing', [COMMON_ROOM]: 'common' }
+/** Brings them all down, one after another, when the page has nothing better to do, for as long as anybody is on it. */
+const fetchLater = (signal: AbortSignal) => oneByOne(signal, Object.values(LATER).map(each => each.fetch),
+  () => new Promise<unknown>(done => (typeof requestIdleCallback === 'function' ? requestIdleCallback(done, { timeout: 1500 }) : setTimeout(done, 200))))
+const ROOM_PARTS: Record<string, Part> = { [MY_ROOM]: 'dressing', [COMMON_ROOM]: 'common', library: 'library' }
 
 type Line = { id: number; text: string; tone: 'good' | 'bad' | 'plain' }
-/** Where the player was, so changing the quality puts them back. */
-type Resume = { at: Point; look: Point; campus: string }
+type Stand = { at: Point; look: Point }
+type Room = NonNullable<ReturnType<World['interior']['stepOut']>>
+/** Where the player was, so changing the quality puts them back. From inside a room that is its door, and then `room` once it is up again. */
+type Resume = Stand & { campus: string; room: Room | null }
+const standOf = ({ position: { x, z }, yaw }: World['walker']): Stand => ({ at: [x, z], look: [x - Math.sin(yaw), z - Math.cos(yaw)] })
 
 const EDGES = {
   '--top': 'max(16px, env(safe-area-inset-top))', '--bottom': 'max(16px, env(safe-area-inset-bottom))',
@@ -84,6 +86,8 @@ const STEPS = {
   map: { done: 0.08, text: 'unfolding the map' },
   parts: { done: 0.2, text: 'waking up security' },
 }
+/** With large text on, what lies over the view grows too, up to where it would push the next thing off a phone. Panels grow all the way. */
+const ROOMY = 'in-data-[hands=touch]:[--spacing:min(0.25rem,5px)] in-data-[hands=touch]:[--text-sm:min(0.875rem,18px)] in-data-[hands=touch]:[--text-xs:min(0.75rem,16px)] in-data-[hands=touch]:[--text-2xl:min(1.5rem,28px)] [@media(max-height:480px)]:[--spacing:min(0.25rem,4px)]! [@media(max-height:480px)]:[--text-sm:min(0.875rem,16px)]! [@media(max-height:480px)]:[--text-xs:min(0.75rem,14px)]! [@media(max-height:480px)]:[--text-2xl:min(1.5rem,24px)]!'
 const TONES = { good: 'text-[#a6efba]', bad: 'text-[#ffb0a5]', plain: 'text-white' }
 
 /** Two campuses are never built at once: the next waits for the last to finish or give up. */
@@ -118,16 +122,19 @@ const retire = (world: World) => {
 
 const loseContext = (canvas: HTMLCanvasElement) => canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext()
 
-/** The map's credit is on screen at all times; where there is no room for the rest, it is one press away. */
-function Credits({ short, onMore }: { short: boolean; onMore: () => void }) {
-  const link = `rounded-sm underline-offset-2 hover:underline ${focus}`
+/** The map's credit is on screen at all times; where there is no room for the rest, it is one press away: on the help page, or on the first screen of a phone right here. */
+function Credits({ walking, onMore }: { walking: boolean; onMore: () => void }) {
+  const [all, setAll] = useState(false)
+  // Taller than the strip, upwards, where there is nothing else to press: enough for a mouse, and for a thumb where they are thumb's work.
+  const link = `-mb-[2px] -mt-[11px] rounded-sm pb-[2px] pt-[11px] underline-offset-2 hover:underline in-data-[hands=touch]:-mt-[31px] in-data-[hands=touch]:pt-[31px] ${focus}`
   // Under a thumb that is looking for the stick, only the button may answer.
-  const away = short ? `${link} in-data-[hands=touch]:pointer-events-none!` : link
+  const away = walking ? `${link} in-data-[hands=touch]:pointer-events-none!` : link
+  const [button, rest] = walking ? ['xl:pointer-fine:hidden', 'hidden xl:pointer-fine:inline'] : ['sm:hidden', all ? '' : 'max-sm:hidden']
   return (
-    <p className="pointer-events-none absolute bottom-0.5 left-[calc(var(--left)-6px)] max-w-[calc(100%-20px)] rounded bg-black/80 px-1.5 text-[10px] leading-4 text-white *:pointer-events-auto">
+    <p className="pointer-events-none absolute bottom-[2px] left-[calc(var(--left)-6px)] max-w-[calc(100%-20px)] rounded bg-black/80 px-[6px] text-[10px] leading-[16px] text-white *:pointer-events-auto">
       <a href="https://www.openstreetmap.org/copyright" className={away}>map data © OpenStreetMap contributors (ODbL)</a>
-      {short && <button type="button" onClick={onMore} className={`${link} relative ml-2 underline before:absolute before:-inset-x-2 before:-bottom-0.5 before:-top-2.5 xl:pointer-fine:hidden`}>credits</button>}
-      <span className={short ? 'hidden xl:pointer-fine:inline' : ''}> · buildings, trees and ground traced from Esri World Imagery · weather <a href="https://open-meteo.com/" className={away}>open-meteo</a></span>
+      <button type="button" aria-expanded={walking ? undefined : all} onClick={walking ? onMore : () => setAll(!all)} className={`${link} ml-[2px] px-[6px] underline ${button}`}>credits</button>
+      <span className={rest}> · buildings, trees and ground traced from Esri World Imagery · weather <a href="https://open-meteo.com/" className={away}>open-meteo</a></span>
     </p>
   )
 }
@@ -176,8 +183,8 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
   const [photo, setPhoto] = useState(false)
   const [flash, setFlash] = useState(0)
   const [wheel, setWheel] = useState(false)
-  /** Where you asked to go while something else had hold of you. */
-  const [tied, setTied] = useState<{ to: Target; words: string } | null>(null)
+  /** What you asked for while something else had hold of you, and what has. */
+  const [tied, setTied] = useState<{ words: string; go: () => void; text?: string; note: string } | null>(null)
   const [running, setRunning] = useState(false)
   const [result, setResult] = useState<Result | null>(null)
   const [lines, setLines] = useState<Line[]>([])
@@ -203,6 +210,8 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
   const root = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const resume = useRef<Resume | null>(null)
+  /** The room they are still to be taken back to, from its door. */
+  const owed = useRef<Room | null>(null)
   /** What to do on landing: start a semester, or find whoever sent the link. */
   const wants = useRef<'class' | 'friend' | null>(null)
   const goingTo = useRef('')
@@ -222,14 +231,30 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
     setTimeout(() => setLines(old => old.filter(line => line.id !== id)), 2600 + text.length * 45)
   }, [])
 
-  /** Late for class, if there is a time table yet. */
-  const attendIn = useCallback((world: World) => {
-    if (runOf(world)) return
+  /** Stands you still in front of a question about dropping one thing for another. */
+  const ask = useCallback((question: NonNullable<typeof tied>) => {
+    freeMouse()
+    setWheel(false)
+    setTied(question)
+    setPanel('tied')
+  }, [])
+
+  /** Starts the semester, if there is a time table yet. */
+  const study = useCallback((world: World) => {
+    // A game that is still on is left, and the card from the last one goes.
+    if (gamesOf(world)?.holding) gamesOf(world)?.leave()
     void world.late.want('quests').then(up => {
       if (up) world.quests.begin()
       else say('the time table hasn\'t come down yet. blame the signal, and try again')
     })
   }, [say])
+  /** Late for class. */
+  const attendIn = useCallback((world: World) => {
+    if (runOf(world)) return
+    const tie = tieOf(world)
+    if (tie) ask({ words: tie.words, go: () => study(world), text: 'leave it and attend', note: `semester ${nextSemester(world) + 1}` })
+    else study(world)
+  }, [ask, study])
 
   useEffect(() => root.current ? aloneOnPage(root.current) : undefined, [])
 
@@ -310,9 +335,10 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
       }
     }
 
+    /** Nothing here is worth finishing once they have left, and the next campus waits for this one to stop. */
+    const pause = <T,>(coming: Promise<T>) => unlessCalledOff(off.signal, coming)
     const load = async () => {
-      await painted()
-      if (gone) return
+      await pause(painted())
       if (!('WebGL2RenderingContext' in window)) return setState('none')
       const wrecked = attempt.fell()
       if (build.round === 0 && (wrecked || savesData())) {
@@ -332,12 +358,11 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
       const parts = import('@/lib/ssn-world')
       parts.catch(() => {})
       const land = fetchLand(landFile)
-      const map = attachLand(await fetchCampus(campusFile), await land)
-      if (gone) return
+      const map = attachLand(await pause(fetchCampus(campusFile)), await pause(land))
       setCampus(map)
       setStep(STEPS.parts)
-      const { loadWorld } = await parts
-      if (gone || !element) return
+      const { loadWorld } = await pause(parts)
+      if (!element) return
       attempt.begin(tier)
       const back = resume.current
       begun = true
@@ -403,6 +428,16 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
         stage.place(back.at, back.look)
         made.shoot(null, null)
         resume.current = null
+        const { room } = back
+        owed.current = room
+        // Unless they have walked off, or gone somewhere else, by the time it is ready.
+        if (room) void fresh.late.want(ROOM_PARTS[room.id]).then(up => {
+          if (gone) return
+          owed.current = null
+          const { x, z } = stage.player.position
+          if (!up || fresh.interior.inside || Math.hypot(x - back.at[0], z - back.at[1]) > 3) return
+          fresh.interior.enter(room.id, false, room.at && room.look && { at: room.at, look: room.look, seat: room.seat })
+        })
       }
       const dress = () => {
         socialOf(fresh)?.setAvatar(myAvatar())
@@ -414,7 +449,7 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
       frames.start()
       made.start()
       setWorld(made)
-      void fetchLater()
+      void fetchLater(off.signal)
       // Your friend may be sitting in a room, and that part would otherwise come late.
       if (code && by && !back) void fresh.late.want('common')
       setState(back || goingTo.current ? 'walking' : 'ready')
@@ -422,21 +457,16 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
       setEager(false)
     }
 
-    const left = new Promise<void>(done => {
-      undo.push(() => setTimeout(done, 4000))
-    })
     // Leaving halfway is not the same as being thrown out.
     window.addEventListener('pagehide', attempt.end)
     undo.push(() => window.removeEventListener('pagehide', attempt.end))
-    const run = building.then(load).catch(error => {
-      attempt.end()
+    building = building.then(load).catch(error => {
+      if (begun || !gone) attempt.end()
       if (gone) return element && begun ? loseContext(element) : undefined
       console.error(error)
       // The canvas only says no if it never had anything to draw with.
       setState(begun && !element?.getContext('webgl2') ? 'none' : 'lost')
     })
-    // A build that hangs on a dead graphics card mustn't hold up the next one.
-    building = Promise.race([run, left])
     return () => {
       gone = true
       off.abort()
@@ -450,8 +480,8 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
 
   const rebuild = (quality: Quality | null) => {
     if (world && state !== 'ready' && world.walker.position.lengthSq() > 0) {
-      const { position, yaw } = world.walker
-      resume.current = { at: [position.x, position.z], look: [position.x - Math.sin(yaw), position.z - Math.cos(yaw)], campus: companyOf(world).campus }
+      const room = world.interior.stepOut() ?? owed.current
+      resume.current = { ...standOf(world.walker), campus: companyOf(world).campus, room }
     }
     setPanel(null)
     setState('loading')
@@ -473,10 +503,7 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
   const goThere = (to: Target, { walk = false, sure = false } = {}) => {
     if (!world) return
     const tie = !walk && tieOf(world)
-    if (tie && !sure) {
-      setTied({ to, words: tie.words })
-      return setPanel('tied')
-    }
+    if (tie && !sure) return ask({ words: tie.words, go: () => goThere(to, { sure: true }), note: to.label })
     const part = to.kind === 'room' && ROOM_PARTS[to.id]
     if (part && !walk && world.late.state(part) !== 'on') {
       say('one moment. looking for the key')
@@ -631,6 +658,13 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
   const hud = walking && !photo
   const showing = state === 'ready' || state === 'walking'
   const [social, games] = [usePart(world, 'company'), usePart(world, 'games')]
+  useEffect(() => {
+    if (!world || !games) return
+    gamesOf(world)?.askFirst(go => ask({ words: 'a semester is on. playing now is a bunk', go, text: 'drop it and play', note: '' }))
+    return () => gamesOf(world)?.askFirst(null)
+  }, [ask, games, world])
+  useFrame(ticker, () => hideCovered(), 100)
+  useLayoutEffect(() => hideCovered(), [panel, menu, walking])
 
   return (
     <div ref={root} style={EDGES} data-light={light || undefined} className="fixed inset-0 z-40 select-none overflow-clip bg-gradient-to-b from-[#1b2b3a] via-[#2b3a44] to-[#16202a] text-white [-webkit-touch-callout:none] [color-scheme:dark]">
@@ -643,15 +677,15 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
       {hud && <Labels world={world} ticker={ticker} />}
       {hud && social && <Arriving of={LATER.social} world={world} ticker={ticker} />}
 
-      <div {...CORNER} className={`pointer-events-none absolute left-[var(--left)] right-[calc(var(--right)+124px)] top-[var(--top)] flex flex-col items-start gap-2 md:right-[calc(var(--right)+184px)] ${photo ? 'hidden' : ''} ${walking ? '' : 'z-10'}`}>
-        <div data-thin className={`pointer-events-auto flex max-w-full items-center rounded-lg [@media(max-height:480px)]:max-w-52 ${glass}`}>
+      <div {...CORNER} className={`${ROOMY} pointer-events-none absolute left-[var(--left)] right-[calc(var(--right)+124px)] top-[var(--top)] flex flex-col items-start gap-2 md:right-[calc(var(--right)+184px)] ${photo ? 'hidden' : ''} ${walking ? '' : 'z-10'}`}>
+        <div data-thin className={`pointer-events-auto flex max-w-full items-center rounded-lg lg:max-w-[calc(50vw-12rem-28px)] [@media(max-height:480px)]:max-w-[208px]! ${glass}`}>
           <Link href="/" prefetch={false} aria-label="leave campus, back to sanjai's site" className={`grid h-11 min-w-11 touch-manipulation grid-flow-col place-items-center gap-2 rounded-lg px-3 text-xs hover:bg-white/10 ${focus}`}>
             <ArrowLeft size={16} aria-hidden="true" />{!walking && 'sanjai'}
           </Link>
           {hud && <div className="min-w-0 border-l border-white/15 px-3 py-1 max-[380px]:px-2 [@media(max-height:480px)]:px-2"><Status world={world} ticker={ticker} /></div>}
         </div>
         {hud && (
-          <div className="flex w-full empty:hidden lg:fixed lg:left-1/2 lg:top-[var(--top)] lg:w-88 lg:-translate-x-1/2 lg:justify-center [@media(max-height:480px)]:fixed [@media(max-height:480px)]:left-[calc(var(--left)+216px)] [@media(max-height:480px)]:right-[calc(var(--right)+172px)] [@media(max-height:480px)]:top-[var(--top)] [@media(max-height:480px)]:mx-auto [@media(max-height:480px)]:w-auto [@media(max-height:480px)]:max-w-72 [@media(max-height:480px)]:translate-x-0">
+          <div data-run={running || undefined} className="flex w-full empty:hidden lg:fixed lg:left-1/2 lg:top-[var(--top)] lg:w-88 lg:-translate-x-1/2 lg:justify-center [@media(max-height:480px)]:fixed [@media(max-height:480px)]:left-[calc(var(--left)+216px)] [@media(max-height:480px)]:right-[calc(var(--right)+172px)] [@media(max-height:480px)]:top-[var(--top)] [@media(max-height:480px)]:mx-auto [@media(max-height:480px)]:w-auto [@media(max-height:480px)]:max-w-72 [@media(max-height:480px)]:translate-x-0">
             {running || <Arriving of={LATER.score} world={world} ticker={ticker} />}
             {running && <Arriving of={LATER.run} world={world} ticker={ticker} onDrop={() => world.quests.drop()} />}
           </div>
@@ -671,7 +705,7 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
         {hud && result && !running && (
           <Arriving of={LATER.result} result={result} best={result.score !== null && result.score <= recall('best', Infinity, isNumber)} onNext={attend} onClose={() => world.quests.dismiss()} />
         )}
-        {hud && <p role="status" className={`max-w-72 rounded-md [@media(max-height:480px)]:max-w-49 bg-[#0f1418]/60 px-2.5 py-1 text-xs text-white/90 transition-opacity duration-500 ${news ? 'opacity-100' : 'opacity-0'}`}>{news}</p>}
+        {hud && <p role="status" className={`max-w-72 rounded-md [@media(max-height:480px)]:max-w-[208px] bg-[#0f1418]/60 px-2.5 py-1 text-xs text-white/90 transition-opacity duration-500 ${news ? 'opacity-100' : 'opacity-0'}`}>{news}</p>}
       </div>
 
       {/* After the way back in the page as well, so that Tab goes from top to bottom. */}
@@ -684,23 +718,23 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
       {hud && (
         <>
           <div {...CORNER} className="pointer-events-none absolute right-[var(--right)] top-[var(--top)] flex flex-col items-end gap-3 in-data-[hands=touch]:gap-2">
-            <Arriving of={LATER.mini} fallback={<div className="size-28 rounded-xl border border-white/25 bg-[#0f1418]/60 md:size-40 [@media(max-height:480px)]:size-28" />} world={world} campus={campus} ticker={ticker} onOpen={() => open('map')} />
-            <div className="flex max-w-28 flex-wrap justify-end gap-2">
+            <Arriving of={LATER.mini} fallback={<div className="size-[min(7rem,112px)] rounded-xl border border-white/25 bg-[#0f1418]/60 md:size-[160px] [@media(max-height:480px)]:size-[112px]" />} world={world} campus={campus} ticker={ticker} onOpen={() => open('map')} />
+            <div className="flex max-w-[112px] flex-wrap justify-end gap-[8px]">
               <GoToButton onPress={() => open('goto')} />
-              <IconButton icon={Menu} label="menu" words className="hidden in-data-[hands=touch]:grid" onPress={() => open('menu')} />
+              <IconButton icon={Menu} label="menu" words className="hidden in-data-[hands=touch]:grid in-data-[hands=touch]:w-[52px]" onPress={() => open('menu')} />
             </div>
             <div data-thin data-dock><Dock world={world} opened={panel} onOpen={open} /></div>
           </div>
 
           {/* An open panel leaves the left of a wide screen, or the top of a narrow one. */}
-          <div role="status" className={`pointer-events-none absolute inset-x-0 bottom-[calc(var(--bottom)+128px)] flex flex-col items-center gap-1.5 px-4 text-center text-sm in-data-[hands=touch]:bottom-[calc(var(--bottom)+236px)] [@media(max-height:480px)]:inset-x-[180px] [@media(max-height:480px)]:bottom-[calc(var(--bottom)+30px)] in-data-[hands=touch]:[@media(max-height:480px)]:bottom-[calc(var(--bottom)+96px)] ${panel && !isTab(panel) ? 'max-sm:bottom-[calc(72dvh+12px)]! sm:right-[calc(var(--right)+min(24rem,48vw))]!' : ''}`}>
-            {lines.map(line => <p key={line.id} className={`max-w-[34rem] select-text rounded-lg bg-[#0f1418]/90 px-3.5 py-1.5 leading-snug ${TONES[line.tone]}`}>{line.text}</p>)}
+          <div role="status" className={`${ROOMY} pointer-events-none absolute inset-x-0 bottom-[calc(var(--bottom)+max(128px,6rem+26px))] flex flex-col items-center gap-1.5 px-4 text-center text-sm in-data-[hands=touch]:bottom-[calc(var(--bottom)+206px)] in-data-[hands=touch]:[@media(max-height:700px)_and_(min-height:481px)_and_(max-width:480px)]:pr-[136px] [@media(max-height:480px)]:inset-x-[180px] in-data-[hands=touch]:[@media(max-height:480px)]:bottom-[calc(var(--bottom)+96px)] ${panel && !isTab(panel) ? 'max-sm:bottom-[calc(72dvh+12px)]! sm:right-[calc(var(--right)+min(24rem,48vw))]!' : ''}`}>
+            {lines.map(line => <p key={line.id} className={`max-w-[34rem] select-text rounded-lg bg-[#0f1418]/90 [@media(max-height:480px)_and_(max-width:720px)]:text-[min(0.875rem,14px)] px-3.5 py-1.5 leading-snug ${TONES[line.tone]}`}>{line.text}</p>)}
           </div>
 
           <Arriving of={LATER.keys} world={world} ticker={ticker} quiet={!!panel || !!menu || running || lines.length > 0} />
           <Arriving of={LATER.mouse} />
 
-          <div className="pointer-events-none absolute bottom-[var(--bottom)] right-[var(--right)] flex items-end gap-2"><ForKeys>
+          <div data-row className="pointer-events-none absolute bottom-[var(--bottom)] right-[var(--right)] flex items-end gap-2"><ForKeys>
             <div className="flex gap-2">
               <ViewButton view={view} onPress={() => look()} />
               <IconButton icon={Camera} label="photo" words cap="photo" onPress={startPhoto} />
@@ -721,12 +755,12 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
             letGo(event)
             void takePhoto()
           }} className={`pointer-events-auto flex min-h-11 touch-manipulation items-center gap-2 rounded-lg px-4 ${glass} ${focus}`}><Camera size={17} aria-hidden="true" />save<CapInline id="save-photo" /></button>
-          <ViewButton view={view} onPress={() => look()} />
+          <ViewButton view={view} inline onPress={() => look()} />
           <button type="button" onClick={() => setPhoto(false)} className={`pointer-events-auto flex min-h-11 touch-manipulation items-center gap-2 rounded-lg px-4 ${glass} ${focus}`}>done<CapInline id="end-photo" /></button>
         </div>
       )}
       {flash > 0 && <div key={flash} aria-hidden="true" className="pointer-events-none absolute inset-0 animate-[ssn-flash_.5s_ease-out_forwards] bg-white opacity-0 motion-reduce:hidden" />}
-      <style>{'@keyframes ssn-flash{from{opacity:.55}to{opacity:0}}'}</style>
+      <style>{`@keyframes ssn-flash{from{opacity:.55}to{opacity:0}}${COVERED}`}</style>
 
       {dropped && showing && (
         <div role="alert" className="absolute inset-0 grid place-items-center bg-[#16202a]/85 p-6 text-sm">
@@ -743,8 +777,11 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
 
       {panel === 'goto' && world && <Opening of={LATER.goto} world={world} onGo={goThere} onWalk={to => goThere(to, { walk: true })} onClose={closePanel} />}
       {panel === 'tied' && tied && (
-        <Choices menu={{ title: tied.words, items: [{ id: 'go', text: 'drop it and go', note: tied.to.label }, { id: 'stay', text: 'stay', note: '' }] }}
-          onChoose={id => (id === 'go' ? goThere(tied.to, { sure: true }) : closePanel())} onClose={closePanel} />
+        <Choices menu={{ title: tied.words, items: [{ id: 'go', text: tied.text ?? 'drop it and go', note: tied.note }, { id: 'stay', text: 'stay', note: '' }] }}
+          onChoose={id => {
+            closePanel()
+            if (id === 'go') tied.go()
+          }} onClose={closePanel} />
       )}
 
       {panel && isPanel(panel) && world && <Opening of={LATER.sheet} key={panel} id={panel} world={world} social={socialOf(world)} open={open} onClose={closePanel} />}
@@ -778,7 +815,7 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
           }} />
       )}
 
-      <Credits short={walking} onMore={() => open('help')} />
+      <Credits walking={walking} onMore={() => open('help')} />
     </div>
   )
 }

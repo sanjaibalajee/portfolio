@@ -10,6 +10,8 @@ export function createLink(find: () => Social | null, clock: () => number) {
   const heard = new Set<(key: number, bytes: Uint8Array, from: number) => void>()
   const nudged = new Set<(from: Person, kind: number) => void>()
   const here = new Set<number>()
+  /** What everyone goes by, those who have left the round we are in as well. */
+  const called = new Map<number, string>()
   /** How many of them are out on the campus, where an invitation reaches them. */
   let about = 0
   let social: Social | null = null
@@ -36,6 +38,7 @@ export function createLink(find: () => Social | null, clock: () => number) {
     me = -1
     about = 0
     for (const person of social?.people() ?? []) {
+      called.set(person.id - 1, person.name)
       if (person.me) me = person.id - 1
       else {
         here.add(person.id - 1)
@@ -69,6 +72,7 @@ export function createLink(find: () => Social | null, clock: () => number) {
   }
   return {
     link,
+    called: (name: number) => called.get(name),
     onNudge(listener: (from: Person, kind: number) => void) {
       nudged.add(listener)
       return () => void nudged.delete(listener)

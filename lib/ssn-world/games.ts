@@ -51,14 +51,18 @@ const NO = 60
 const CARD = 45
 /** Long enough to read the card, and far enough to have gone off to do something else. */
 const [READ, OFF] = [8, 20]
+/** How long there is to mean it, having asked once to leave a race. */
+const SURE = 4
 /** Nearer than anything else can be: during a game, the button is the game's. */
 const MINE = -1
 
 export type GamesOptions = {
   /** Anything else the player might be in the middle of, dropped when a game starts. */
   before?: () => void
-  /** True while they are in the middle of something that ends a game: a semester, a cricket match. */
+  /** True while they are in the middle of something that ends a game: a cricket match. */
   busy?: () => boolean
+  /** True while a semester is on. It keeps nobody from being invited, but they are asked before it is dropped. */
+  studying?: () => boolean
   /** Where the player's cycle comes from in the race. Without it they still ride, on faith. */
   rides?: () => { rides: Ride[]; readonly mine: Ride | null; adopt: (ride: Ride) => void } | undefined
   /** Whether the visitor has the sound on. */
@@ -142,6 +146,10 @@ export type Games = System & {
   join: (round: Round) => boolean
   again: () => boolean
   leave: () => void
+  /** The same for a key or a button: in a race the first press only asks. */
+  out: () => void
+  /** Who to ask before a semester is dropped for a game. They run `go` once the answer is yes. Without anybody to ask it is dropped. */
+  askFirst: (ask: ((go: () => void) => void) | null) => void
   press: (step: number) => void
   hideAs: (prop: number) => void
   /** Told when a round I was in ends. */
@@ -176,7 +184,7 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
   /** When the card at the end puts itself away. */
   let shut = 0
   const ended = new THREE.Vector3()
-  let asked: { name: string; game: GameId; until: number } | null = null
+  let asked: { who: number; game: GameId; until: number } | null = null
   let invite: Invite | null = null
   /** People we said no to, and until when they need not ask again. */
   const declined = new Map<string, number>()
@@ -186,7 +194,7 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
   /** Sends the people at the edge of the dance home. */
   let fans: (() => void)[] = []
 
-  const nameOf = (name: number) => session.nameless(name) ?? (name === session.me ? 'you' : visitorName(name))
+  const nameOf = (name: number) => session.nameless(name) ?? (name === session.me ? 'you' : connection.called(name) ?? visitorName(name))
 
   const goHome = () => {
     for (const send of fans) send()
@@ -547,20 +555,28 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
   const start: Prompt = { text: 'start now', distance: MINE, run: () => session.hurry() }
 
   const free = () => player.enabled && !indoors.room && (!session.round || session.round.phase === 'end')
+  let ask: ((go: () => void) => void) | null = null
   /** Runs what starts a game, having looked at who is about first. */
-  const from = (start: () => boolean) => {
+  const from = (start: () => boolean, sure = false): boolean => {
     if (indoors.room) say('not indoors. go outside and try again')
     if (!free()) return false
+    if (!sure && ask && options.studying?.()) {
+      ask(() => void from(start, true))
+      return false
+    }
     connection.refresh(false, true)
     const started = start()
     connection.refresh(started)
+    if (started) options.before?.()
     if (started && session.round) scene.prepare(NEEDS[session.round.game])
     return started
   }
   const begin = (game: GameId) => from(() => session.begin(game))
   const join = (round: Round) => from(() => {
     scene.prepare(NEEDS[round.game])
-    return session.join(round)
+    const joined = session.join(round)
+    if (!joined) say('too late. they have started without you')
+    return joined
   })
   const again = () => from(() => session.again())
   const leave = () => {
@@ -569,6 +585,17 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
     release()
     goHome()
   }
+  let sure = 0
+  const out = () => {
+    const { round } = session
+    const racing = round?.game === 'race' && (round.phase === 'ready' || round.phase === 'play')
+    if (!racing || stage.time < sure) {
+      sure = 0
+      return leave()
+    }
+    sure = stage.time + SURE
+    say('once more to leave the race')
+  }
 
   /** The nearest game to where somebody is standing. */
   const handiest = () => circles.reduce((best, each) =>
@@ -576,7 +603,7 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
   const forget = connection.onNudge((from, kind) => {
     if (kind !== PLAY_TOGETHER && kind !== RACE_ME) return
     if (!free() || refused(from.name)) return
-    asked = { name: from.name, game: kind === RACE_ME ? 'race' : handiest(), until: stage.time + ASKED_FOR }
+    asked = { who: from.id - 1, game: kind === RACE_ME ? 'race' : handiest(), until: stage.time + ASKED_FOR }
   })
 
   // The three buttons
@@ -604,7 +631,7 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
     if (round?.phase === 'play' && round.game === 'dance' && STEP_KEYS[code]) act = () => press(Number(STEP_KEYS[code].slice(-1)) - 1)
     else if (round?.phase === 'play' && round.game === 'hide' && GUISE_KEYS[code] && row && !has(row, FLAG.it) && !has(row, FLAG.done)) act = () => session.claim('guise', Number(GUISE_KEYS[code].slice(-1)) - 1)
     else if (!round && !session.card && invite && ANSWER_KEYS[code]) act = () => answer(ANSWER_KEYS[code] === 'accept')
-    else if ((round || session.card) && LEAVE_KEYS[code]) act = leave
+    else if ((round || session.card) && LEAVE_KEYS[code]) act = out
     if (!act) return
     // Heard before the walker does, so a step isn't also a step.
     event.preventDefault()
@@ -623,7 +650,7 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
   /** One at a time: whoever asked us in person, then whatever is about to start. */
   const inviting = (): Invite | null => {
     if (indoors.room || session.round || session.card || options.busy?.() === true) return null
-    if (asked) return { game: asked.game, title: RULES[asked.game].title, from: asked.name, round: null, people: 1, left: null }
+    if (asked) return { game: asked.game, title: RULES[asked.game].title, from: nameOf(asked.who), round: null, people: 1, left: null }
     return offers().find(offer => offer.left !== null && !refused(offer.from)) ?? null
   }
   const answer = (yes: boolean) => {
@@ -669,9 +696,12 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
   let waited = Infinity
   let wasIn = false
   return {
-    session, feet, land, nameOf, begin, join, again, leave, press, offers, answer, hiding: look.hiding,
+    session, feet, land, nameOf, begin, join, again, leave, out, press, offers, answer, hiding: look.hiding,
     get invite() {
       return invite
+    },
+    askFirst(next) {
+      ask = next
     },
     get holding() {
       return !!session.round || !!session.card

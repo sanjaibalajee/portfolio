@@ -74,7 +74,8 @@ class Verges {
   }
 }
 
-export function createRides(stage: Stage, fleet: Fleet, walker: Walker, campus: CampusTraffic) {
+/** Everything you can ride, a little at a time: finding room to stand it all takes a while. */
+export function* startRides(stage: Stage, fleet: Fleet, walker: Walker, campus: CampusTraffic) {
   const { ground, player, bus, tier } = stage
   const next = random(404)
   const rides: Ride[] = []
@@ -92,6 +93,7 @@ export function createRides(stage: Stage, fleet: Fleet, walker: Walker, campus: 
   const verges = new Verges(stage, walker.solids.at)
   const stands: Stand[] = []
   for (const { at } of PLACES) {
+    yield
     const stand = verges.find(at, SLOTS * RACK + 0.9, 2.5)
     if (stand) {
       stands.push(stand)
@@ -102,8 +104,10 @@ export function createRides(stage: Stage, fleet: Fleet, walker: Walker, campus: 
         addRide('cycle', x + Math.cos(yaw) * across, z - Math.sin(yaw) * across, yaw + Math.PI + (next() - 0.5) * 0.08, FRAMES[Math.floor(next() * FRAMES.length)], '#33475b', true)
       }
     }
+    yield
     const cart = verges.find(at, 1.9, 4.2)
     if (cart) addRide('buggy', cart.x, cart.z, cart.yaw, '#f0efe9', '#2a6f9e')
+    yield
     const scooter = verges.find(at, 1.1, 2.2)
     if (scooter) addRide('scooter', scooter.x, scooter.z, scooter.yaw, SCOOTERS[rides.length % SCOOTERS.length], '#33475b')
   }
@@ -192,7 +196,7 @@ export function createRides(stage: Stage, fleet: Fleet, walker: Walker, campus: 
   /** Buses at a stop, or standing still close enough to climb on to. */
   const lookForBus = () => {
     catching = null
-    if (!player.enabled || mine || aboard || player.riding || player.lift) return
+    if (!fleet.ready || !player.enabled || mine || aboard || player.riding || player.lift) return
     for (const mover of campus.movers) {
       if (!campus.isBus(mover) || mover.speed > 0.2 || Math.abs(mover.x - player.position.x) > 9 || Math.abs(mover.z - player.position.z) > 9) continue
       for (const door of DOORS) {
@@ -374,7 +378,7 @@ export function createRides(stage: Stage, fleet: Fleet, walker: Walker, campus: 
         ride.lit = lit && ride.taken
         if (Math.abs(ride.x - camera.position.x) < SEEN && Math.abs(ride.z - camera.position.z) < SEEN) fleet.show(ride)
       }
-      if (nearest && !mine && !aboard && player.enabled && !player.riding && !player.seated) {
+      if (nearest && fleet.ready && !mine && !aboard && player.enabled && !player.riding && !player.seated) {
         getOn.text = NAMES[(nearest as Ride).kind][0]
         getOn.distance = closest
         stage.offer(getOn)

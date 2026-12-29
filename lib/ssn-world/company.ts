@@ -46,9 +46,12 @@ export type Company = System & {
   /** Whether people may hop over to you. Remembered between visits. */
   readonly closed: boolean
   setClosed: (closed: boolean) => void
-  mute: (person: { id: number; name: string }) => void
+  /** By Person.ref, which never passes to anybody else. */
+  mute: (person: { ref?: number; name: string }) => void
   readonly muted: readonly string[]
   report: (line: Line) => void
+  /** For the name they typed, whether or not they have said anything. */
+  reportName: (person: { ref: number; name: string }) => void
   say: (text: string, reach: Line['reach']) => Sent
   /** Lets something in the world talk: a bubble at a place, with no name and nobody behind it. */
   speak: (key: number, text: string, at: THREE.Vector3) => void
@@ -63,7 +66,8 @@ export type Company = System & {
   seen: () => void
 }
 
-type Speech = { key: number; text: string; until: number; from: number; at: THREE.Vector3 | null; loud: boolean }
+/** `key` is the Person.ref of whoever is talking, or below zero for the regulars; `id` is the number they are drawn under just now. */
+type Speech = { key: number; id: number; text: string; until: number; from: number; at: THREE.Vector3 | null; loud: boolean }
 type Legs = Player & { stick?: { x: number; y: number } }
 
 const WALKING = codesOf('forward', 'left', 'back', 'right', 'jump')
@@ -112,7 +116,7 @@ export function createCompany(stage: Stage, live?: { social?: Social }): Company
   let me = 0
   let where: Where | null = null
   let hop: { id: number; t: number; landed: boolean } | null = null
-  const chase = { id: null as number | null, trail: [] as Point[], set: { x: 0, y: 0 }, stuck: 0 }
+  const chase = { id: null as number | null, ref: 0, trail: [] as Point[], set: { x: 0, y: 0 }, stuck: 0 }
   /** Friends who opened a link want to land beside whoever sent it, once. */
   let meeting = typeof location !== 'undefined' && (new URLSearchParams(location.search).get('with')?.length ?? 0) > 5
   let landed = -1
@@ -121,9 +125,17 @@ export function createCompany(stage: Stage, live?: { social?: Social }): Company
   const people = () => {
     const all = social.people()
     me = all.find(person => person.me)?.id ?? 0
+    if (speeches.size) for (const { ref, id } of all) if (speeches.has(ref)) speeches.get(ref)!.id = id
+    // Still the same friend, under another number.
+    if (chase.id !== null) chase.id = all.find(person => person.ref === chase.ref)?.id ?? chase.id
     return all
   }
   const find = (id: number) => people().find(person => person.id === id && !person.me)
+  /** Whatever they were saying, and any walk with them. */
+  const forget = (ref: number) => {
+    speeches.delete(ref)
+    if (chase.ref === ref) stopFollowing()
+  }
   const note = (text: string, tone: 'good' | 'bad' | 'plain' = 'plain') => {
     bus.emit('say', { text, tone })
     return text
@@ -139,7 +151,7 @@ export function createCompany(stage: Stage, live?: { social?: Social }): Company
 
   const refusal = (person: Person | undefined, name = 'they') => {
     if (!person) return `${name} just left`
-    if (social.isMuted(person.id)) return 'you have muted them'
+    if (social.isMuted(person.ref)) return 'you have muted them'
     if (person.closed) return `${person.name} would rather not be visited just now`
     if (person.where === PRIVATE) return `${person.name} is in their own room. knock later`
     if (!at(person)) return `${person.name} hasn't said where they are yet`
@@ -238,6 +250,7 @@ export function createCompany(stage: Stage, live?: { social?: Social }): Company
     if (!friend || person.where !== whereOf(indoors.id) || Math.hypot(friend.x - player.position.x, friend.z - player.position.z) > 40) return note(`${person.name} is too far to walk with. go to them first`, 'bad')
     stopFollowing()
     chase.id = id
+    chase.ref = person.ref
     chase.stuck = 0
     chase.set.x = chase.set.y = 0
     return note(`walking with ${person.name}. move to stop`)
@@ -294,9 +307,10 @@ export function createCompany(stage: Stage, live?: { social?: Social }): Company
   if (typeof window !== 'undefined') window.addEventListener('keydown', keys)
 
   const hear = (line: Line) => {
-    if (social.isMuted(line.from)) return
-    speeches.set(line.from, { key: line.from, text: line.text, until: stage.time + lasts(line.text), from: stage.time, at: null, loud: line.reach === 'all' })
-    if (line.from !== me) unread++
+    if (social.isMuted(line.ref)) return
+    const key = line.ref ?? 0
+    speeches.set(key, { key, id: line.from, text: line.text, until: stage.time + lasts(line.text), from: stage.time, at: null, loud: line.reach === 'all' })
+    if (!line.mine) unread++
     for (const listener of listeners) listener(line)
   }
   const cleanups = [
@@ -306,7 +320,7 @@ export function createCompany(stage: Stage, live?: { social?: Social }): Company
       const words = ['waves at you', '', '', '', 'has kept you a seat', '', 'says follow me'][kind]
       if (!words) return
       note(`${from.name} ${words}`, 'good')
-      if (kind === 0) speeches.set(from.id, { key: from.id, text: 'hi', until: stage.time + 3, from: stage.time, at: null, loud: false })
+      if (kind === 0) speeches.set(from.ref, { key: from.ref, id: from.id, text: 'hi', until: stage.time + 3, from: stage.time, at: null, loud: false })
     }),
     () => typeof window !== 'undefined' && window.removeEventListener('keydown', keys),
   ]
@@ -325,8 +339,8 @@ export function createCompany(stage: Stage, live?: { social?: Social }): Company
     if (!speeches.size || where === PRIVATE) return
     const near: { speech: Speech; away: number }[] = []
     for (const speech of speeches.values()) {
-      const remote = remotes.get(speech.key)
-      const point = speech.at ?? (remote ? above(remote) : speech.key === me && player.view !== 'first' ? ahead.copy(player.position).setY(player.position.y + player.lift + 2.2) : null)
+      const remote = remotes.get(speech.id)
+      const point = speech.at ?? (remote ? above(remote) : speech.id === me && player.view !== 'first' ? ahead.copy(player.position).setY(player.position.y + player.lift + 2.2) : null)
       if (!point) continue
       const away = point.distanceTo(camera.position)
       if (away < (speech.loud ? HEARD.all : HEARD.near)) near.push({ speech, away })
@@ -334,7 +348,7 @@ export function createCompany(stage: Stage, live?: { social?: Social }): Company
     near.sort((a, b) => a.away - b.away)
     for (const { speech, away } of near) {
       if (bubbles.length === BUBBLES) break
-      const remote = remotes.get(speech.key)
+      const remote = remotes.get(speech.id)
       const point = speech.at ?? (remote ? above(remote) : ahead.copy(player.position).setY(player.position.y + player.lift + 2.2))
       if (!project(point) || Math.abs(v.x) > 1.05 || v.y < -1 || v.y > 1.5) continue
       const bubble = spareBubbles[bubbles.length]
@@ -410,12 +424,12 @@ export function createCompany(stage: Stage, live?: { social?: Social }): Company
       const lines = social.lines()
       return people().filter(person => !person.me).map((person): Neighbour => {
         const spot = at(person)
-        const quiet = social.isMuted(person.id)
+        const quiet = social.isMuted(person.ref)
         const metres = spot && where !== PRIVATE && !quiet ? Math.hypot(spot.x - player.position.x, spot.z - player.position.z) : -1
         return {
           ...person, metres, muted: quiet, followed: chase.id === person.id,
           words: quiet ? 'muted' : tell(spot ?? person.at, person.where), far: metres < 0 ? '' : howFar(metres),
-          visit: refusal(person), said: lines.findLast?.(line => line.from === person.id) ?? null,
+          visit: refusal(person), said: lines.findLast?.(line => line.ref === person.ref) ?? null,
         }
       }).sort((a, b) => Number(a.muted) - Number(b.muted) || (a.metres < 0 ? 1e9 : a.metres) - (b.metres < 0 ? 1e9 : b.metres))
     },
@@ -448,20 +462,24 @@ export function createCompany(stage: Stage, live?: { social?: Social }): Company
       remember('closed', closed)
       social.setClosed(closed)
     },
-    mute({ id, name }) {
-      speeches.delete(id)
-      if (chase.id === id) stopFollowing()
-      social.mute(id)
+    mute({ ref, name }) {
+      if (ref === undefined) return
+      forget(ref)
+      social.mute(ref)
       note(`${name} is muted for you. they won't be told`)
     },
     get muted() {
       return social.muted()
     },
     report(line) {
+      if (line.ref !== undefined) forget(line.ref)
       social.report(line)
-      // They may go by another name now.
-      for (const key of speeches.keys()) if (key === line.from || social.isMuted(key)) speeches.delete(key)
       note(`${line.name} is reported, and muted for you`)
+    },
+    reportName({ ref, name }) {
+      forget(ref)
+      social.reportName(ref)
+      note(`${name} is reported for that name, and muted for you`)
     },
     say(text, reach) {
       return social.say(text, reach)
@@ -469,7 +487,7 @@ export function createCompany(stage: Stage, live?: { social?: Social }): Company
     speak(key, text, point) {
       // Regulars are numbered below zero, so they can never be mistaken for a person.
       const id = -1 - Math.abs(key)
-      speeches.set(id, { key: id, text, until: stage.time + lasts(text), from: stage.time, at: point, loud: false })
+      speeches.set(id, { key: id, id, text, until: stage.time + lasts(text), from: stage.time, at: point, loud: false })
     },
     onHeard(listener) {
       listeners.add(listener)

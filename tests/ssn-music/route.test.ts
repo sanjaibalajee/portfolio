@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cleanIds, cleanQuery, createSource, LIMITS, type Answer } from '../../app/api/ssn/music/source'
+import { cleanIds, cleanQuery, createSource, LIMITS, type Answer, type SourceOptions } from '../../app/api/ssn/music/source'
 import type { Track } from '../../lib/ssn-world/music-track'
 import { apple, idsOf, upstream } from './helpers'
 
@@ -320,5 +320,100 @@ test('every way of asking the same thing leads to one address, so the edge can a
     shelf.dispose()
   } finally {
     globalThis.fetch = real
+  }
+})
+
+/** What Next's data cache does for us, as `share` in route.ts uses it. */
+function sharing() {
+  const store = new Map<string, string>()
+  const share = async <T>(name: string, _seconds: number, make: () => Promise<T>): Promise<T> => {
+    const kept = store.get(name)
+    if (kept) return JSON.parse(kept) as T
+    const made = await make()
+    store.set(name, JSON.stringify(made))
+    return made
+  }
+  return { store, share }
+}
+
+/** Two copies of the server, which know nothing of each other but for `share`. */
+function twoCopies(share?: SourceOptions['share']) {
+  const clock = { now: 1e12 }
+  const apples = upstream(address => (address.pathname === '/lookup' ? idsOf(address).filter(id => id !== 999999).map(id => apple(id)) : address.searchParams.get('term') === 'nothing' ? [] : [apple(111111), apple(222222)]))
+  const copies = [0, 1].map(() => createSource({ fetch: address => apples.fetch(address), now: () => clock.now, off: () => false, share }))
+  const ask = (copy: number, query: string, who = 'a') => copies[copy].answer(new URLSearchParams(query), who)
+  return { clock, apples, copies, ask }
+}
+
+test('what one copy of the server has found out, the next need not ask apple for', async () => {
+  const { share } = sharing()
+  const { apples, ask, copies, clock } = twoCopies(share)
+  await ask(0, 'q=coldplay')
+  await ask(0, 'ids=300001,300002')
+  clock.now += 3600_000
+  assert.equal(apples.calls.length, 2)
+  const search = await ask(1, 'q=coldplay')
+  assert.deepEqual([tracks(search).map(({ id }) => id), search.keep], [[111111, 222222], 86400 - 3600], 'and it is as old as it is')
+  // Other company, the same song.
+  assert.equal(tracks(await ask(1, 'ids=300002,300003')).length, 2)
+  assert.equal(new URL(apples.calls[2]).searchParams.get('id'), '300003')
+  assert.equal(copies[1].calls, 1, 'nor does it count towards what this copy may ask')
+  clock.now += 8 * 86400_000
+  assert.equal(tracks(await ask(1, 'ids=300002')).length, 1)
+  assert.equal(apples.calls.length, 4, 'after a week it is asked for again')
+})
+
+test('nothing uncertain is passed on: no failures, no empty answers, and nothing odd is believed', async () => {
+  const { share, store } = sharing()
+  const { apples, ask } = twoCopies(share)
+  apples.fail = true
+  assert.equal((await ask(0, 'q=coldplay')).status, 502)
+  assert.equal((await ask(0, 'ids=300001')).status, 502)
+  apples.fail = false
+  assert.equal(tracks(await ask(0, 'q=nothing')).length, 0)
+  assert.equal(tracks(await ask(0, 'ids=999999')).length, 0)
+  assert.equal(store.size, 0)
+  await ask(0, 'ids=300001')
+  const [name] = store.keys()
+  store.set(name, JSON.stringify({ at: 1e12, value: { ...apple(300001), previewUrl: 'https://evil.example/a.m4a' } }))
+  assert.match(tracks(await ask(1, 'ids=300001'))[0].preview, /^https:\/\/audio-ssl\.itunes\.apple\.com\//)
+})
+
+test('a data cache that is out of order costs nobody their songs', async () => {
+  const { ask, apples } = twoCopies(async () => {
+    throw new Error('no cache here')
+  })
+  assert.equal(tracks(await ask(0, 'q=coldplay')).length, 2)
+  assert.equal(tracks(await ask(0, 'ids=300001')).length, 1)
+  assert.equal(apples.calls.length, 2)
+})
+
+test('a copy that apple refuses waits a minute, and meanwhile answers with what it or another has', async () => {
+  const { share } = sharing()
+  const { apples, ask, clock } = twoCopies(share)
+  await ask(0, 'ids=300001')
+  apples.reply = () => new Response('', { status: 403 })
+  assert.deepEqual([(await ask(1, 'ids=300002')).status, error(await ask(1, 'ids=300003'))], [429, 'busy'])
+  assert.equal(apples.calls.length, 2)
+  const some = await ask(1, 'ids=300001,300002')
+  assert.deepEqual([some.status, tracks(some).map(({ id }) => id), 'partial' in some.body], [200, [300001], true])
+
+  // The page says so for the song it can't have, and goes on playing the one it can.
+  const { createShelf } = await import('../../lib/ssn-world/music-shelf')
+  const shelf = createShelf(async address => {
+    const { status, body } = await ask(1, address.split('?')[1])
+    return Response.json(body, { status })
+  })
+  try {
+    shelf.want([300004])
+    await new Promise(resolve => setTimeout(resolve, 150))
+    assert.equal(shelf.trouble, 'busy')
+    assert.equal(await shelf.search('anything'), 'busy')
+    shelf.want([300001])
+    apples.reply = undefined
+    clock.now += LIMITS.quiet + 1
+    assert.equal((await ask(1, 'ids=300002')).status, 200)
+  } finally {
+    shelf.dispose()
   }
 })

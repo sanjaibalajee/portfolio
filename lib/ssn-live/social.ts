@@ -7,7 +7,12 @@ export type Where = 'campus' | 'library' | 'common room' | 'my room'
 export type Person = {
   /** The same number as Remote.id in stage.remotes. */
   id: number
+  /** What to show: the name they typed, or a made-up one. */
   name: string
+  /** Theirs for as long as the campus lasts, whatever they are called. `id` can pass to somebody else. 0 for you when alone. */
+  ref: number
+  /** They typed it themselves, so it can be reported. */
+  typed?: boolean
   avatar: Avatar
   /** Zeros for anyone in their own room, anyone you have muted, and anyone who hasn't said where they stand yet. */
   at: { x: number; z: number }
@@ -26,8 +31,9 @@ export type Line = {
   reach: 'near' | 'all'
   /** Server clock, milliseconds. */
   at: number
-  /** Whoever said it, by a number that stays theirs when they change their name. Missing on your own lines when alone. */
+  /** Person.ref of whoever said it. Missing on your own lines when alone. */
   ref?: number
+  mine?: boolean
 }
 
 /** Songs travel as Apple track ids only; titles, pictures and previews are looked up by each page. */
@@ -75,12 +81,14 @@ export type Social = {
   say(text: string, reach: Line['reach']): Sent
   lines(): readonly Line[]
   onLine(listener: (line: Line) => void): () => void
-  /** Hides someone for you only, until you leave. It stays with the person, whatever they call themselves next. */
-  mute(id: number): void
-  isMuted(id: number): boolean
+  /** Hides someone for you only, until you leave. By Person.ref, so it stays with the person, whatever they call themselves next. */
+  mute(ref: number): void
+  isMuted(ref: number | undefined): boolean
   /** The names of everyone you have muted, as they are now. */
   muted(): string[]
   report(line: Line): void
+  /** Reports someone for the name they typed, and hides them the same way. */
+  reportName(ref: number): void
 
   jukebox(): Jukebox
   onJukebox(listener: () => void): () => void
@@ -109,7 +117,7 @@ export type Social = {
    */
   shelf(key: number): Uint8Array | null
   setShelf(key: number, bytes: Uint8Array): Sent
-  /** `from` is Person.id, 0 for what was already there when you arrived, or -1 for what is there because your own write was refused. Your own writes are not echoed. */
+  /** `from` is Person.id, 0 for what was already there when you arrived, or -1 for what is really there when that isn't what you wrote. Your own writes are not echoed. */
   onShelf(listener: (key: number, bytes: Uint8Array, from: number) => void): () => void
 
   games(): readonly Game[]

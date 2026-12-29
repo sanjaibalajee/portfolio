@@ -5,11 +5,12 @@ import { Games, type Session } from './games'
 import { blankJukebox, Jukebox, type JukeboxState } from './jukebox'
 import { take, type Allowance } from './limits'
 import { isWelcome, Pace, tidy } from './manners'
+import { likeness, readCalled, tellApart } from './names'
 import {
-  believable, CHAT_MODES, CLOSE, COMMON_ROOM, COMMON_SHELVES, EARSHOT, LARGEST, MY_ROOM, NAMES, NUDGES, CHAT_PHRASES, QUIET_SWEEPS, REFUSED, SEATS, SETTLE, TICK_EVERY, TOP_SPEED, UNREAD,
+  believable, CHAT_MODES, CLOSE, COMMON_ROOM, COMMON_SHELVES, EARSHOT, LARGEST, MY_ROOM, nameOf, NAMES, NUDGES, CHAT_PHRASES, QUIET_SWEEPS, REFUSED, SEATS, SETTLE, TABLES, TAKEN, TICK_EVERY, TOP_SPEED, UNDONE, UNREAD,
   type Board, type ChatMode,
 } from './protocol'
-import { mayPlay, spotAt, TABLES } from './tables'
+import { mayPlay, same, spotAt } from './tables'
 import {
   encodeBest, encodeBye, encodeClock, encodeGames, encodeHello, encodeJukebox, encodeLine, encodeNudged, encodePlayed, encodeRenamed, encodeShelved, encodeSilenced, encodeTick,
   readClient, stillState, type Arrival, type Change, type Entry, type FromClient, type Profile, type State,
@@ -30,6 +31,8 @@ export type Keepsake = Profile & {
   /** What the others know them by when their name changes. Says nothing about the key. */
   ref: number
   name: number
+  /** What they typed for a name and may be called, or ''. Gone with them, but for the songs and games they leave behind. */
+  called: string
   shown: boolean
   /** Has said where they stand in the place they are in. Never true in their own room. */
   placed: boolean
@@ -73,6 +76,7 @@ export type Person = Keepsake & {
   games: Allowance
   plays: Allowance
   notes: Allowance
+  moves: Allowance
   names: Allowance
   pace: Pace
 }
@@ -122,6 +126,8 @@ const GAME = { rate: 1, burst: 8 }
 const PLAYS = { rate: 5, burst: 10 }
 const RENAMES = { rate: 0.05, burst: 3 }
 const NOTES = { rate: 6, burst: 12 }
+/** Moves at the tables, apart from the notes so that the light switch can't cost anybody theirs. */
+const MOVES = { rate: 6, burst: 12 }
 /** How long an empty campus remembers its songs, games and boards, so that reloading the page alone doesn't clear them. */
 const FORGET_AFTER = 60_000
 /** Reports from this many addresses take someone's free text away, each from someone who has been here this long. */
@@ -211,22 +217,23 @@ export class Room {
     this.emptyAt = 0
     const silencedUntil = Math.max(this.chat.silencedUntil(key, now), this.limits.party ? 0 : this.waryUntil(address, now))
     const person = this.seatPerson(seat, {
-      slot: this.freeSlot(), key, address, ref: mix(key, this.salt), name: this.freeName(key, wish), look: firstLook(key), where: 0, closed: false, listening: true,
+      slot: this.freeSlot(), key, address, ref: mix(key, this.salt), name: this.freeName(key, wish), called: '', look: firstLook(key), where: 0, closed: false, listening: true,
       shown: false, placed: false, silencedUntil, joinedAt: now, spot: 0, spotAt: 0, state: stillState(), quiet: 0, pinged: 0,
     }, true)
     const people: Arrival[] = []
     for (const other of this.people.values()) if (other.shown) people.push(this.arrival(other, now))
-    const { slot, name, look } = person
-    this.tell(person, encodeHello({ now, slot, name, look, online: this.online(), chat: CHAT_MODES.indexOf(this.limits.chat), people }))
+    const { slot, name, ref, look } = person
+    this.tell(person, encodeHello({ now, slot, name, ref, look, online: this.online(), chat: CHAT_MODES.indexOf(this.limits.chat), people }))
     person.sent = 0
     if (silencedUntil) this.tellSilenced(person, now)
-    if (this.games.back(key, name + 1)) this.gamesChanged = true
+    if (this.games.back(key)) this.gamesChanged = true
     this.countListeners(now)
     this.jukebox.settle(now)
-    if (this.jukebox.rename(key, 0, name + 1)) this.songsChanged = true
+    // Whatever they typed for a name comes in a message of its own: an address is no place for one.
+    this.credit(key, name + 1, '')
     this.tell(person, encodeJukebox(this.jukebox.state))
     this.tell(person, encodeGames(this.gameViews()))
-    this.showShelf(person, COMMON_SHELVES, Infinity)
+    for (const [key, bytes] of Object.entries(this.shelf)) if (Number(key) >= COMMON_SHELVES) this.tell(person, encodeShelved(Number(key), 0, bytes))
     this.host.keep(person)
     this.host.remember()
     this.stir()
@@ -258,7 +265,15 @@ export class Room {
     if (!person) return
     const now = this.host.now()
     person.heard = true
-    if (!take(person.messages, now, MESSAGES.rate, MESSAGES.burst)) return this.mistake(person, now)
+    if (!take(person.messages, now, MESSAGES.rate, MESSAGES.burst)) {
+      this.mistake(person, now)
+      // Most of what is lost here is soon said again, but not these two. A move has to be answered, and whoever isn't
+      // known to have come into the common room is told nothing about its tables.
+      const lost = this.people.has(slot) && data && data.length <= LARGEST ? readClient(data) : null
+      if (lost?.type === 'shelf') this.giveBack(person, lost.key)
+      if (lost?.type === 'profile') this.present(person, lost, now)
+      return
+    }
     const message = data && data.length <= LARGEST && readClient(data)
     if (!message) return this.mistake(person, now)
     this.answer(person, message, now)
@@ -270,10 +285,11 @@ export class Room {
       case 'seen': return this.catchUp(person, message.ticks)
       case 'state': return this.move(person, message.state, now)
       case 'profile': return this.present(person, message, now)
-      case 'name': return this.rename(person, message.name, now)
+      case 'name': return this.rename(person, message.name, message.called, now)
       case 'say': return this.say(person, message.near, message.text, now)
       case 'phrase': return this.say(person, message.near, message.index, now)
       case 'report': return this.report(person, message.line, now)
+      case 'accuse': return this.accuse(person, message.ref, now)
       case 'nudge': return this.nudge(person, message.who, message.kind, now)
       case 'song': return this.song(person, message, now)
       case 'game': return this.game(person, message, now)
@@ -295,7 +311,7 @@ export class Room {
   }
 
   announce(person: Person, board: Board, value: number) {
-    this.tellAll(encodeBest(person.slot, person.name, board, value))
+    this.tellAll(encodeBest(person.slot, person.name, person.called, board, value))
     this.dropDeaf()
   }
 
@@ -359,6 +375,8 @@ export class Room {
       else this.host.keep(person)
     }
     const now = this.host.now()
+    // Reports from those who had only just arrived count by now, and a name goes on being read without another word from its owner.
+    for (const person of this.people.values()) if (person.called) this.judge(person.key, now)
     this.jukebox.settle(now)
     this.countListeners(now)
     if (this.games.settle(now)) this.noteGames()
@@ -378,7 +396,7 @@ export class Room {
       person.held = null
       person.spot = 0
       person.state = stillState()
-      if (where === COMMON_ROOM) this.showShelf(person, 0, COMMON_SHELVES)
+      if (where === COMMON_ROOM) this.showCommonRoom(person)
       if (where > 0 && !person.shown) person.shown = person.arriving = true
     }
     person.closed = closed
@@ -389,15 +407,28 @@ export class Room {
     this.stir()
   }
 
-  /** When the name is taken nothing happens, and they go on as they were. */
-  private rename(person: Person, name: number, now: number) {
-    if (name === person.name || this.isTaken(name) || !take(person.names, now, RENAMES.rate, RENAMES.burst)) return
-    if (this.jukebox.rename(person.key, person.name + 1, name + 1)) this.noteSongs()
-    if (this.games.back(person.key, name + 1)) this.noteGames()
-    person.name = name
-    this.tellAll(encodeRenamed(person.slot, name))
-    this.host.keep(person)
+  /** A made-up name that is taken, or a typed one that won't do, changes nothing. They always hear what they are called now. */
+  private rename(person: Person, wish: number, typed: string, now: number) {
+    const name = wish === person.name || this.isTaken(wish, person) ? person.name : wish
+    const { called } = readCalled(typed)
+    const silenced = called !== '' && (this.judge(person.key, now) || this.isSilenced(person, now))
+    const next = silenced ? '' : this.freeCalled(person, name, called)
+    if ((name === person.name && next === person.called) || !take(person.names, now, RENAMES.rate, RENAMES.burst)) return this.tell(person, encodeRenamed(person.slot, person.name, person.called))
+    this.know(person, name, next)
     this.dropDeaf()
+  }
+
+  /** From now on this is who they are, here and on everything they have done. */
+  private know(person: Person, name: number, called: string) {
+    Object.assign(person, { name, called })
+    this.credit(person.key, name + 1, called)
+    this.tellAll(encodeRenamed(person.slot, name, called))
+    this.host.keep(person)
+  }
+
+  private credit(key: string, who: number | null, called: string) {
+    if (this.jukebox.rename(key, who, called)) this.noteSongs()
+    if (this.games.rename(key, who, called)) this.noteGames()
   }
 
   private wear(person: Person, look: number) {
@@ -419,7 +450,7 @@ export class Room {
     if (written && this.isSilenced(person, now)) return this.tellSilenced(person, now)
     if (!person.pace.allow(text, now) || (written && !isWelcome(text))) return
     const id = this.chat.said(person.key, now)
-    const line = encodeLine({ id, who: person.name + 1, ref: person.ref, at: now, near, text: written ? text : null, phrase: Math.max(0, phrase) })
+    const line = encodeLine({ id, who: person.name + 1, ref: person.ref, called: person.called, at: now, near, text: written ? text : null, phrase: Math.max(0, phrase) })
     for (const other of this.people.values()) if (other === person || !near || this.isNear(person, other)) this.tell(other, line)
     this.dropDeaf()
     this.host.remember()
@@ -442,8 +473,18 @@ export class Room {
     this.host.remember()
   }
 
+  /** Only a name somebody typed can be reported. The made-up ones are ours. */
+  private accuse(person: Person, ref: number, now: number) {
+    if (!take(person.reports, now, REPORTS.rate, REPORTS.burst)) return
+    const about = [...this.people.values()].find(other => other.ref === ref)
+    if (!about?.called || about === person) return
+    this.chat.accuse(about.key, person.key, now)
+    this.judge(about.key, now)
+    this.host.remember()
+  }
+
   /**
-   * Takes someone's free text away for a while once enough people have reported them. Several tabs behind one address
+   * Takes someone's free text away, their name with it, for a while once enough people have reported them. Several tabs behind one address
    * are one voice, and so are friends in one hostel; they can still mute.
    */
   private judge(key: string, now: number) {
@@ -454,8 +495,11 @@ export class Room {
     if (new Set(heard.map(person => person.address)).size < REPORTS_NEEDED) return false
     const until = now + SILENCE_FOR
     this.chat.silence(key, until)
+    // They may have left, and their songs not.
+    this.credit(key, null, '')
     for (const person of people) {
       if (person.key !== key) continue
+      if (person.called) this.know(person, person.name, '')
       person.silencedUntil = until
       this.wary = [...this.wary.slice(-20), { address: person.address, until }]
       this.host.keep(person)
@@ -491,7 +535,7 @@ export class Room {
   private song(person: Person, { act, track }: Extract<FromClient, { type: 'song' }>, now: number) {
     if (!take(person.songs, now, SONGS.rate, SONGS.burst)) return
     const { jukebox } = this
-    const done = act === 'add' ? jukebox.add(track, person.name + 1, person.key, now)
+    const done = act === 'add' ? jukebox.add(track, person.name + 1, person.key, now, person.called)
       : act === 'vote' ? jukebox.vote(track, person.key, now)
       : act === 'remove' ? jukebox.remove(track, person.key, now)
       : person.listening && jukebox.skip(person.key, this.listeners(), now)
@@ -521,7 +565,7 @@ export class Room {
     if (!take(person.games, now, GAME.rate, GAME.burst)) return
     const { games } = this
     const [key, who] = [person.key, person.name + 1]
-    const done = act === 'open' ? games.open(value, key, who, now) : act === 'join' ? games.join(value, key, who, now) : act === 'start' ? games.start(key, now) : games.leave(key, now)
+    const done = act === 'open' ? games.open(value, key, who, now, person.called) : act === 'join' ? games.join(value, key, who, now, person.called) : act === 'start' ? games.start(key, now) : games.leave(key, now)
     if (done) this.noteGames()
   }
 
@@ -533,7 +577,7 @@ export class Room {
 
   private gameViews() {
     return this.games.sessions.map(({ id, kind, seed, startsAt, endsAt, doneAt, players }) => ({
-      id, kind, seed, startsAt, endsAt, done: doneAt > 0, players: players.map(({ who, awayAt, result }) => ({ who, away: awayAt > 0, result })),
+      id, kind, seed, startsAt, endsAt, done: doneAt > 0, players: players.map(({ who, called, awayAt, result }) => ({ who, called, away: awayAt > 0, result })),
     }))
   }
 
@@ -549,25 +593,36 @@ export class Room {
 
   private note(person: Person, key: number, bytes: Uint8Array, now: number) {
     const common = key < COMMON_SHELVES
-    if ((common && person.where !== COMMON_ROOM) || !take(person.notes, now, NOTES.rate, NOTES.burst)) return
+    let undone = false
+    const [left, { rate, burst }] = key < TABLES ? [person.moves, MOVES] : [person.notes, NOTES]
+    if ((common && person.where !== COMMON_ROOM) || !take(left, now, rate, burst)) return this.giveBack(person, key)
     if (key < TABLES) {
-      // Their page now shows something nobody else has, so it is told what is really there.
-      if (!mayPlay(person, this.people.values(), key, this.shelf[key], bytes, now, this.earlier[key])) return this.tell(person, encodeShelved(key, REFUSED, this.shelf[key] ?? EMPTY))
-      this.earlier[key] = this.shelf[key]
+      const earlier = this.earlier[key]
+      if (!mayPlay(person, this.people.values(), key, this.shelf[key], bytes, now, earlier)) return this.giveBack(person, key)
+      undone = same(earlier, bytes)
+      this.earlier[key] = undone ? undefined : this.shelf[key]
       // The others check for themselves that the player is sitting there.
       if (person.moved) this.tellChanges()
     }
     if (bytes.length) this.shelf[key] = bytes
     else delete this.shelf[key]
     this.introduce(person)
-    const shelved = encodeShelved(key, person.name + 1, bytes)
+    if (common) this.tell(person, encodeShelved(key, TAKEN, bytes))
+    // Said in so many words, or the page whose move it was would object in turn, and the two would never stop.
+    const shelved = encodeShelved(key, undone ? UNDONE : person.name + 1, bytes)
     for (const other of this.people.values()) if (other !== person && (!common || other.where === COMMON_ROOM)) this.tell(other, shelved)
     this.dropDeaf()
     this.host.remember()
   }
 
-  private showShelf(person: Person, from: number, to: number) {
-    for (const [key, bytes] of Object.entries(this.shelf)) if (Number(key) >= from && Number(key) < to) this.tell(person, encodeShelved(Number(key), 0, bytes))
+  /** Their page now shows something nobody else has, so it is told what is really there. */
+  private giveBack(person: Person, key: number) {
+    if (key < COMMON_SHELVES) this.tell(person, encodeShelved(key, REFUSED, this.shelf[key] ?? EMPTY))
+  }
+
+  /** The empty ones as well: someone coming back may think that there is a game on. */
+  private showCommonRoom(person: Person) {
+    for (let key = 0; key < COMMON_SHELVES; key++) this.tell(person, encodeShelved(key, 0, this.shelf[key] ?? EMPTY))
   }
 
   private forget() {
@@ -588,7 +643,7 @@ export class Room {
       ...keepsake, seat, stateAt: now, heard: counted, sent: 0, read: 0, counted, arriving: false, moved: false, changed: false, held: null, wanted: null, pace: new Pace(),
       messages: allowance(MESSAGES.burst), mistakes: allowance(MISTAKES.burst), jumps: allowance(JUMPS.burst), scores: allowance(SCORES.burst),
       looks: allowance(LOOKS.burst), nudges: allowance(NUDGE.burst), songs: allowance(SONGS.burst), reports: allowance(REPORTS.burst),
-      games: allowance(GAME.burst), plays: allowance(PLAYS.burst), notes: allowance(NOTES.burst), names: allowance(RENAMES.burst),
+      games: allowance(GAME.burst), plays: allowance(PLAYS.burst), notes: allowance(NOTES.burst), moves: allowance(MOVES.burst), names: allowance(RENAMES.burst),
     }
     this.people.set(person.slot, person)
     return person
@@ -666,8 +721,8 @@ export class Room {
   }
 
   private arrival(person: Person, now: number): Arrival {
-    const { slot, name, ref, look, where, closed, listening, placed, state } = person
-    return { slot, name, ref, look, where, closed, listening, placed, state, age: now - person.stateAt }
+    const { slot, name, called, ref, look, where, closed, listening, placed, state } = person
+    return { slot, name, called, ref, look, where, closed, listening, placed, state, age: now - person.stateAt }
   }
 
   /** Slots go round in turn, so a new arrival is never mistaken for someone who has just left. */
@@ -680,8 +735,17 @@ export class Room {
     return slot
   }
 
-  private isTaken(name: number) {
-    return [...this.people.values()].some(person => person.name === name)
+  /** By someone else, or somebody has typed something very like it. */
+  private isTaken(name: number, but?: Person) {
+    const like = likeness(nameOf(name))
+    return [...this.people.values()].some(person => person !== but && (person.name === name || (person.called !== '' && likeness(person.called) === like)))
+  }
+
+  /** What they may be called over the made-up name they have, with a number after it if somebody else would be taken for them. */
+  private freeCalled(person: Person, name: number, called: string) {
+    if (!called || likeness(called) === likeness(nameOf(name))) return ''
+    const others = [...this.people.values()].filter(other => other !== person)
+    return tellApart(called, new Set(others.flatMap(other => [nameOf(other.name), other.called]).filter(Boolean).map(likeness)))
   }
 
   private freeName(key: string, wish: number | null) {

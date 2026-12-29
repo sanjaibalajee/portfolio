@@ -1,3 +1,4 @@
+import type { InSteps } from './bit-by-bit'
 import { createCricketMatch } from './cricket-match'
 import { createBrush } from './figures'
 import { createLamp } from './fixtures'
@@ -25,8 +26,8 @@ const MOST: Record<Scoreline['game'], number> = { cricket: 36, football: 10, hoo
 
 const readBest = (game: Scoreline['game']) => Math.max(0, Math.min(MOST[game], Math.floor(recall(`best-${game}`, 0, isNumber))))
 
-/** Cricket, football and a bit of basketball. */
-export function createSports(stage: Stage): Sports {
+/** Cricket, football and a bit of basketball, a little at a time. */
+export function* startSports(stage: Stage): InSteps<Sports> {
   const best = { cricket: readBest('cricket'), football: readBest('football'), hoops: readBest('hoops') }
   const handlers = new Set<(board: 'cricket' | 'football', value: number) => void>()
   const brush = createBrush(stage.scene, stage.tier === 'low', 12, 24)
@@ -47,7 +48,11 @@ export function createSports(stage: Stage): Sports {
       if (board !== 'hoops' && value > 0) handlers.forEach(handler => handler(board, value))
     },
   }
-  games.push(createCricketMatch(tools), createFootballMatch(tools), createHoopsMatch(tools))
+  yield
+  games.push(yield* createCricketMatch(tools))
+  games.push(yield* createFootballMatch(tools))
+  games.push(createHoopsMatch(tools))
+  yield
   const current = () => {
     for (const game of games) if (game.current) return game.current
     return null

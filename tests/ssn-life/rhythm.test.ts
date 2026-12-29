@@ -71,10 +71,10 @@ test('after dinner a few go out for tea, and by two everyone is in', () => {
   assert.equal(dayPlan(5).busy, 0)
 })
 
-test('every set piece has its hours, and none of them is on at four in the morning', () => {
+test('every set piece has its hours, and none of them is on at four in the morning but the two who can\'t sleep', () => {
   for (const turn of TURNS) {
     assert.ok(Object.keys(BILLS[turn].days).length > 0, turn)
-    for (const kind of ['working', 'holiday', 'exam'] as const) assert.ok(!billed(turn, 4, kind), `${turn} at four`)
+    for (const kind of ['working', 'holiday', 'exam'] as const) assert.equal(billed(turn, 4, kind), turn === 'late', `${turn} at four`)
   }
   assert.ok(billed('copy', 8.5, 'working') && !billed('copy', 8.5, 'holiday') && !billed('copy', 10, 'working'))
   assert.ok(billed('bunk', 10.5, 'working') && !billed('bunk', 13, 'working') && !billed('bunk', 10.5, 'exam'))

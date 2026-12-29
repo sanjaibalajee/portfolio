@@ -11,7 +11,7 @@ import { placeOf, runOf, spotsOf } from './read'
 import { circleOf } from './social-read'
 
 /** Somewhere to go: a place by its id, a person, or any spot on the map. */
-export type Target = { label: string } & ({ kind: 'place' | 'room'; id: string } | { kind: 'person'; id: number } | { kind: 'spot'; at: Point })
+export type Target = { label: string } & ({ kind: 'place' | 'room'; id: string } | { kind: 'person'; id: number } | { kind: 'spot'; at: Point; /** What to face there. The clock tower, if nothing nearer. */ look?: Point })
 
 export const toSpot = ({ id, label }: Pick<Spot, 'id' | 'label'>): Target => ({ kind: 'place', id, label })
 export const ROOMS: Target[] = [{ kind: 'room', id: MY_ROOM, label: 'my room' }, { kind: 'room', id: COMMON_ROOM, label: 'common room' }]
@@ -30,14 +30,31 @@ export function tieOf(world: World) {
 
 const AROUND = Array.from({ length: 12 }, (_, i): Point => [Math.cos((i * Math.PI) / 6), Math.sin((i * Math.PI) / 6)])
 
-/** The nearest open ground to where a place wants you: an arm's length from anything solid and from anybody else. */
-function landing({ stage, blocked, walker, people }: World, [x, z]: Point): Point {
+/** Short steps aside, when somebody is standing where you were meant to. */
+const ASIDE = [0.6, 1.1]
+
+/**
+ * The nearest open ground to where a place wants you: an arm's length from anything solid and from anybody else.
+ * With something to look at, a step aside stays in front of it and about as near, so that what it offers is still in reach.
+ */
+export function landing({ stage, blocked, walker, people }: Pick<World, 'stage' | 'blocked' | 'walker' | 'people'>, [x, z]: Point, look?: Point): Point {
   const taken = (people as { taken?: (x: number, z: number) => boolean }).taken
   const open = (px: number, pz: number) => !blocked(px, pz) && AROUND.every(([dx, dz]) => !blocked(px + dx * 0.75, pz + dz * 0.75))
     && ![...stage.remotes.values()].some(({ position }) => Math.hypot(position.x - px, position.z - pz) < 1.5)
     && !walker.obstacles.some(each => Math.hypot(each.x - px, each.z - pz) < each.halfLength + 1.5)
     && taken?.(px, pz) !== true
   if (open(x, z)) return [x, z]
+  if (look) {
+    const [fx, fz] = [x - look[0], z - look[1]]
+    const away = Math.hypot(fx, fz)
+    for (const far of ASIDE) {
+      for (const [dx, dz] of AROUND) {
+        const [px, pz] = [x + dx * far, z + dz * far]
+        const [nx, nz] = [px - look[0], pz - look[1]]
+        if (nx * fx + nz * fz > 0 && Math.hypot(nx, nz) < away + 0.5 && open(px, pz)) return [px, pz]
+      }
+    }
+  }
   for (let far = 1.5; far < 40; far += far < 8 ? 1.5 : 4) {
     for (const [dx, dz] of AROUND) if (open(x + dx * far, z + dz * far)) return [x + dx * far, z + dz * far]
   }
@@ -71,12 +88,12 @@ export function arrive(world: World, to: Target): string {
     }
   } else {
     if (interior.inside) interior.leave(true)
-    const place = to.kind === 'spot' ? { at: to.at, look: TOWER } : placeOf(world, to.id)
+    const place = to.kind === 'spot' ? { at: to.at, look: to.look ?? TOWER } : placeOf(world, to.id)
     if (!place) {
       walker.enabled = true
       return nowhere(to.label)
     }
-    stage.place(landing(world, place.at), place.look)
+    stage.place(landing(world, place.at, place.look), place.look)
     walker.pitch = (place as Partial<Place>).pitch ?? walker.pitch
   }
   world.shoot(null, null)
@@ -102,5 +119,5 @@ function setOff(world: World, ways: Wayfinder, to: Target) {
   const place = to.kind === 'place' ? doorOf(world, to.id, to.label) : null
   const at = to.kind === 'spot' ? to.at : to.kind === 'room' ? doors[to.id] : friend ? [friend.x, friend.z] as Point : place?.at
   if (!at) return stage.bus.emit('say', { text: nowhere(to.label) })
-  walker.travel(stage, ways, landing(world, at), to.label, place?.look)
+  walker.travel(stage, ways, landing(world, at), to.label, to.kind === 'spot' ? to.look : place?.look)
 }

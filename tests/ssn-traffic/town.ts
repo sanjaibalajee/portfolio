@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import "./fake-page";
+import { atOnce } from "../../lib/ssn-world/bit-by-bit";
 import { createCampusTraffic, type Mover } from "../../lib/ssn-world/campus-traffic";
 import { createHighway } from "../../lib/ssn-world/highway";
-import { createRides } from "../../lib/ssn-world/rides";
+import { startRides } from "../../lib/ssn-world/rides";
 import type { Fleet } from "../../lib/ssn-world/vehicles";
 import { createWalk } from "./walks";
 import { mapSolid, undrawn } from "./world";
@@ -21,7 +22,7 @@ export function town(hour = 10) {
   const highway = createHighway(stage, undrawn);
   const campus = createCampusTraffic(stage, undrawn, highway, walker.solids);
   while (!campus.ready) campus.update(0, []);
-  const rides = createRides(stage, undrawn as unknown as Fleet, walker, campus);
+  const rides = atOnce(startRides(stage, { ...undrawn, ready: true } as unknown as Fleet, walker, campus));
   walker.enabled = true;
   const step = (seconds: number, until: () => boolean = () => false) => {
     for (let t = 0; t < seconds; t += STEP) {

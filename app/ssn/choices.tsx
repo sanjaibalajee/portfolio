@@ -35,9 +35,9 @@ export function Choices({ menu, aside, onChoose, onClose }: ChoicesProps) {
   return (
     <dialog ref={dialog} aria-label={menu.title} onClose={onClose} onKeyDown={onKeyDown}
       onClick={event => event.target === event.currentTarget && shut(event.currentTarget)}
-      className="m-auto max-h-[88dvh] w-[min(29rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-xl border border-white/15 bg-[#0f1418]/95 p-0 text-sm text-white shadow-2xl backdrop:bg-black/20 open:flex max-md:mb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      className="m-auto max-h-[88dvh] w-[min(29rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-xl border border-white/15 bg-[#0f1418]/95 p-0 text-sm text-white shadow-2xl backdrop:bg-black/20 open:flex max-md:mb-[max(22px,env(safe-area-inset-bottom))]">
       <div className="flex shrink-0 items-center gap-3 border-b border-white/15 pl-4 pr-1">
-        <h2 className="min-w-0 flex-1 truncate py-3 font-semibold">{menu.title}</h2>
+        <h2 className="min-w-0 flex-1 py-3 font-semibold leading-snug">{menu.title}</h2>
         {aside && <span className="text-[#ffcf4a] tabular-nums">{aside}</span>}
         <button type="button" onClick={() => shut(dialog.current)} aria-label="leave" className={`grid size-11 shrink-0 touch-manipulation place-items-center rounded-md text-white/75 hover:text-white ${focus}`}><X size={18} aria-hidden="true" /></button>
       </div>

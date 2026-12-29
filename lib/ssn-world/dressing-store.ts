@@ -1,6 +1,8 @@
 import { AVATAR_CODES, AVATAR_PARTS, packAvatar, randomAvatar, unpackAvatar, type Avatar, type AvatarPart } from '../ssn-live/avatar'
-import { NAME_FIRST, NAME_SECOND, NAMES } from '../ssn-live/protocol'
+import { NAME_FIRST, NAME_SECOND } from '../ssn-live/protocol'
 import { isNumber, recall, remember } from './memory'
+
+export { saveCalled, savedCalled, savedName, saveName } from './my-name'
 
 /**
  * What the wardrobe and the hostel room remember, and the rules for changing it. No three.js and no DOM beyond
@@ -103,7 +105,6 @@ export function readLook(text: string): Avatar | null {
 }
 
 const isCode = (value: unknown): value is number => isNumber(value) && Number.isSafeInteger(value) && value >= 0 && value < AVATAR_CODES
-const isName = (value: unknown): value is number => isNumber(value) && Number.isInteger(value) && value >= 0 && value < NAMES
 
 /** Your look. The first time, someone is made up for you, kept, and `fresh` says so. */
 export function savedAvatar(random = Math.random): { avatar: Avatar; fresh: boolean } {
@@ -117,15 +118,6 @@ export const saveAvatar = (avatar: Avatar) => remember('avatar', packAvatar(avat
 
 export const nameIndex = (first: number, second: number) => (first % NAME_FIRST.length) + (second % NAME_SECOND.length) * NAME_FIRST.length
 export const nameParts = (name: number) => ({ first: name % NAME_FIRST.length, second: Math.floor(name / NAME_FIRST.length) % NAME_SECOND.length })
-
-export function savedName(random = Math.random) {
-  const name = recall<number | null>('name', null, (value): value is number | null => isName(value))
-  if (name !== null) return name
-  const made = Math.min(NAMES - 1, Math.floor(random() * NAMES))
-  saveName(made)
-  return made
-}
-export const saveName = (name: number) => remember('name', isName(name) ? name : 0)
 
 /** What you are trying on, and how to get back to what you had. */
 export type Wardrobe = { avatar: Avatar; past: number[] }

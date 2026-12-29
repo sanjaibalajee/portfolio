@@ -117,8 +117,6 @@ const SURFACES = {
 }
 export type Surface = keyof typeof SURFACES
 
-const cache = new Map<string, THREE.MeshLambertMaterial>()
-
 /** Darkens a hard surface as it gets wet, then lets it reflect the sky, the sun and falling drops. */
 const wetness = (hard: number, flat: number) => `{
     float wet=uWet*${hard.toFixed(2)};
@@ -132,14 +130,12 @@ const wetness = (hard: number, flat: number) => `{
       +uSky*rings(p*2.3,uTime)*uRain*puddle*.7;
   }`
 
-/** Ground is coloured in the shader from world position, so nothing is stretched or blurry up close. */
+/** Ground is coloured in the shader from world position, so nothing is stretched or blurry up close. Makes a new material each time. */
 export function surface(kind: Surface, painted = false) {
   const key = `${kind}-${painted}`
-  let material = cache.get(key)
-  if (material) return material
   const { hard, flat, glsl } = SURFACES[kind]
   // Painted layers are drawn in order straight onto the flat ground, so they never fight over depth.
-  material = new THREE.MeshLambertMaterial({ depthTest: !painted, depthWrite: !painted })
+  const material = new THREE.MeshLambertMaterial({ depthTest: !painted, depthWrite: !painted })
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, {
       uTime: shared.time, uWet: shared.wet, uRain: shared.rain, uNight: shared.night, uSky: shared.sky, uSun: shared.sun,
@@ -157,7 +153,6 @@ export function surface(kind: Surface, painted = false) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=sheen;')
   }
   material.customProgramCacheKey = () => `ground-${key}`
-  cache.set(key, material)
   return material
 }
 
@@ -198,9 +193,4 @@ export function foliage({ map, lod, sway = 0.12 }: FoliageOptions) {
   }
   material.customProgramCacheKey = () => `foliage-${lod}-${sway}`
   return material
-}
-
-export function forgetMaterials() {
-  for (const material of cache.values()) material.dispose()
-  cache.clear()
 }

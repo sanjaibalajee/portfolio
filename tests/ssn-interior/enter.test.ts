@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { indoors, interiorOf, type Indoor, type Interior } from "../../lib/ssn-world/interior";
 import { simpleRoom } from "../../lib/ssn-world/interior-room";
+import { guard } from "../../lib/ssn-world/guard";
 import { createSpread } from "../../lib/ssn-world/interior-library-seats";
 import type { Player, Stage } from "../../lib/ssn-world/stage";
 
@@ -207,4 +208,108 @@ test("a world closed while a room is being built leaves nothing hidden for the n
   host.dispose!();
   assert.equal(indoors.hidden, false);
   assert.equal(at.scene.visible, true);
+});
+
+/** Stands a player in a seat of a room whose fittings can be made to throw. */
+async function seated(fault: { update?: boolean; left?: boolean }, id = "faulty-room") {
+  const seen: (string | null)[] = [];
+  const { place: put } = at.stage;
+  at.stage.place = (spot, look) => {
+    seen.push(indoors.id);
+    put(spot, look);
+  };
+  host.add({ ...place(), id, seats: [{ x: 3, z: 8, yaw: Math.PI }], *build() {
+    yield;
+    return {
+      update() {
+        if (fault.update) throw new Error("a fuse has gone");
+      },
+      left() {
+        if (fault.left) throw new Error("the door has stuck");
+      },
+    };
+  } });
+  host.enter(id, true, { at: [3, 8], look: [3, 9], seat: 0 });
+  await run(0.5);
+  assert.equal(host.inside, id);
+  assert.equal(host.seat, 0);
+  assert.equal(at.player.seated, true);
+  return seen;
+}
+const spot = () => [at.player.position.x, at.player.position.z];
+
+test("a fault in the room puts whoever is in it at the door before anybody is told they are out", async () => {
+  const quiet = console.error;
+  console.error = () => {};
+  const fault = { update: false, left: true };
+  const seen = await seated(fault, "faulty-one");
+  const part = guard("faulty interior", () => host);
+  fault.update = true;
+  part.update(FRAME);
+  console.error = quiet;
+  assert.deepEqual(spot(), [0, -1]);
+  assert.equal(seen.at(-1), "faulty-one", "still private as they are moved");
+  assert.equal(indoors.id, null);
+  assert.equal(indoors.room, null);
+  assert.equal(at.player.seated, false);
+  assert.equal(at.hall.visible, true);
+});
+
+test("the way out works though a fitting's own goodbye throws, and leaves alone somebody already taken elsewhere", async () => {
+  const quiet = console.error;
+  console.error = () => {};
+  await seated({ left: true }, "faulty-two");
+  host.leave(true);
+  assert.deepEqual(spot(), [0, -1]);
+  assert.equal(indoors.id, null);
+  host.enter("some-room", true);
+  await run(0.5);
+  at.player.position.set(200, 0, 200);
+  host.dispose!();
+  console.error = quiet;
+  assert.deepEqual(spot(), [200, 200]);
+});
+
+test("stepping out for a rebuild ends at the door from any point of a fade, and says where to go back to", async () => {
+  await seated({});
+  assert.deepEqual(host.stepOut(), { id: "faulty-room", at: [3, 8], look: [3, 9], seat: 0 });
+  assert.deepEqual(spot(), [0, -1]);
+  const outside = (words: string) => {
+    assert.equal(indoors.id, null, words);
+    assert.equal(indoors.room, null, words);
+    assert.equal(indoors.hidden, false, words);
+    assert.equal(at.scene.visible, true, words);
+    assert.ok(clear(), words);
+  };
+  outside("from a seat");
+  assert.equal(host.stepOut(), null, "nowhere to step out of");
+  // Fading in, before and after the room is there.
+  host.enter("some-room");
+  await run(0.1);
+  assert.deepEqual(host.stepOut(), { id: "some-room" });
+  outside("as it darkens");
+  await run(1);
+  assert.equal(host.inside, null, "the fade is over for good");
+  host.enter("some-room");
+  await run(0.4, false);
+  assert.equal(indoors.id, "some-room");
+  assert.equal(host.stepOut()?.id, "some-room");
+  assert.deepEqual(spot(), [0, -1]);
+  outside("in the dark");
+  // On the way out they are as good as outside.
+  host.enter("some-room", true);
+  await run(0.5);
+  host.leave();
+  await run(0.1);
+  assert.equal(host.stepOut(), null);
+  assert.deepEqual(spot(), [0, -1]);
+  outside("on the way out");
+});
+
+test("whatever hangs on to the host is put away with it", () => {
+  let gone = 0;
+  host.whenGone(() => gone++);
+  host.dispose!();
+  host.dispose!();
+  assert.equal(gone, 1);
 });

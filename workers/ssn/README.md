@@ -16,10 +16,10 @@ The logic is in `lib/ssn-live` (`room.ts`, `lobby.ts`, `boards.ts`, and for the 
 1. `npm run ssn:worker:check` builds it without deploying.
 2. Put every origin that serves the page in `ALLOWED_ORIGINS` in `wrangler.jsonc`: exact, comma separated, no trailing slash.
 3. Choose what people may say with `SSN_CHAT` in the same file: `phrases` allows only the ready-made lines, `on` allows free text through the filter, `off` allows nothing. Unset means `phrases`.
-4. Choose what may be pinned to the confession board with `SSN_CONFESS`: `on` allows free text through the filter, `phrases` only two ready-made halves, `off` leaves the board to be read. Unset means `on`. It has nothing to do with `SSN_CHAT`.
-5. Before the board goes public, set both secrets, each to its own long random text (`openssl rand -hex 32`), and keep the first where you can find it in a hurry:
-   - `npx wrangler secret put SSN_CONFESS_KEY --config workers/ssn/wrangler.jsonc`. Without it nobody, you included, can take a confession down.
-   - `npx wrangler secret put ADDRESS_SALT --config workers/ssn/wrangler.jsonc`. It is mixed into address hashes. Without it anyone who gets hold of a hash can work out the address.
+4. Choose what may be pinned to the confession board with `SSN_CONFESS`: `on` allows free text through the filter, `phrases` only two ready-made halves, `off` leaves the board to be read. Unset means `on`. `on` only counts once both secrets below are set. Until then the board works as `phrases`, and the log says once which one is missing. It has nothing to do with `SSN_CHAT`.
+5. For free text on the board, set both secrets, each to its own long random text (`openssl rand -hex 32`), and keep the first where you can find it in a hurry:
+   - `npx wrangler secret put SSN_CONFESS_KEY --config workers/ssn/wrangler.jsonc`, 16 characters or more. Without it nobody, you included, can take a confession down or put one back.
+   - `npx wrangler secret put ADDRESS_SALT --config workers/ssn/wrangler.jsonc`. It is mixed into every address hash, the campuses' as well. Without it anyone who gets hold of a hash can work out the address.
 6. `npm run ssn:worker:deploy`, and note the address it prints.
 7. Set `SSN_LIVE_URL` to that address, with `https://`, where the site is hosted.
 
@@ -39,9 +39,35 @@ Deploy the worker together with the site. The site and the worker must share the
 ## Confessions
 
 - `SSN_CONFESS` decides, not `SSN_CHAT`. `on` takes 120 characters through the chat's filter and a few checks more: roll numbers, number plates, handles, and any alphabet but English, Tamil and Hindi, which are all the filter can read. It can't recognise a name, a true story about somebody, or an insult it hasn't met, so look at the board now and then.
+- There is one board for every campus, private ones included, and the form says so. Nothing is held back for you to approve first.
 - The board starts empty. With `phrases`, or when somebody is stuck, there are ready-made halves in `confession-words.ts`.
-- No name, id or address is kept with a slip. Limits use an address's daily hash, dropped after a day: one confession every three minutes and 40 a day. A report keeps four letters of a hash made for that slip alone. Three from different addresses and it is gone.
-- To take one down yourself you need `SSN_CONFESS_KEY`. The two commands are in the comment by the route, in `lib/ssn-live/confessions.ts`.
+- What is typed by somebody who may be thinking of hurting themselves gets a kind word and a number to call. It is neither sent nor kept.
+- Limits go by network: an IPv4 address, or the first 64 bits of an IPv6 one. Each may confess once in three minutes, 40 times a day, and report ten slips a day. Somebody who rents a large block of IPv6 addresses still counts as many.
+- A full board drops its oldest slip for every new one. One network may push off ten that way in a day, and everybody together 40, so that nobody can sweep it clean. Until the board is full none of this applies, so a busy evening on a new board has room for 100.
+- Each reaction counts once for each network, so a hostel behind one address is one `same`.
+- Reports from three networks hide a slip from everybody. It is kept aside until you have looked at it or its 30 days are over, and the same words can't be pinned again meanwhile.
+- What is written down: the slips with the day they went up; how many times each network confessed or reported that day, under a hash that changes daily and is dropped at midnight or, for whoever did a lot, by the end of the next day; and for each reaction and report four letters of a hash that is different for every slip and button. No time of day, and nothing in the order it happened but the slips themselves. When a connection last confessed is only in memory, so a restart forgives the three minutes. If only one network wrote on some day, that day's one hash can only be its.
+- Any copy of the worker may repeat what was up for two seconds after a slip is gone. Pages already open show it until they next ask.
+
+### Looking after the board
+
+Set these three in your shell first. The origin is any in `ALLOWED_ORIGINS`.
+
+```sh
+BOARD=https://<live server>/confessions
+SITE='Origin: https://www.sanjaibalajee.com'
+KEY="Authorization: Bearer $SSN_CONFESS_KEY"
+```
+
+| To | Run |
+| --- | --- |
+| see what is up, with ids | `curl -s -H "$SITE" $BOARD` |
+| see what reports have hidden | `curl -s -H "$SITE" -H "$KEY" $BOARD/hidden` |
+| put a hidden one back, where no report can hide it again | `curl -X POST -H "$SITE" -H "$KEY" $BOARD/<id>/restore` |
+| remove one for good, hidden or not | `curl -X DELETE -H "$SITE" -H "$KEY" $BOARD/<id>` |
+| remove every one, up and hidden | `curl -X DELETE -H "$SITE" -H "$KEY" $BOARD/all` |
+
+One put back goes to the front of the board. If the board is full, the oldest slip makes room for it.
 
 ## What 1,000 people cost
 
@@ -74,7 +100,9 @@ Sweeps, lobby reports and joins add about 2%. The paid plan ($5 a month) include
 - One campus: 32 people, 28 from one address, or all 32 on a private one. The lobby fills a campus to 28, so a hostel behind one address is never turned away from where it was just sent, and four seats stay for others. New arrivals: 240 a minute from one address in one Cloudflare location, counting lobby requests, so about 120 people. That limit, not the seats, is what holds back a flood.
 - The boards: kept for five seconds in Cloudflare's cache in front of the worker (`cache` in `wrangler.jsonc`, which also works on `workers.dev`) and in the worker's memory. Only reads that get past both count towards 60 a minute from one address.
 - One person: 24 messages a second with bursts of 60, a few jumps across campus, three quick scores and then one every seven seconds.
-- One person, together: two songs waiting, five game messages a second, six board changes a second, and a new name three times and then every 20 seconds.
-- Names and looks come from fixed lists. Chat is the only text accepted, and pages must draw it as text. Board and game bytes don't go through the word filter, so pages must never show them as words. Addresses are hashed, change hash daily, and the hash is kept only while the connection is open, or for the five minutes of a silence. Everyone also has a number that stays the same through a change of name; it is different on every campus and says nothing about their key.
-- The chess, carrom and table tennis boards are only taken from the people sitting there, and a chess or carrom move only from the side whose turn it is. The server doesn't know the rules of either; the other player's page checks the move, and may put back the board from just before it. A page that has missed something is told what is really on the table and takes that.
+- One person, together: two songs waiting, five game messages a second, six moves a second at the tables and, counted apart, six other shared changes such as the lights, and a new name three times and then every 20 seconds, whether typed or made up.
+- Looks and made-up names come from fixed lists. People may also type a name, which is shown instead of the made-up one: 2 to 20 letters, in the alphabets the filter can read, through the same filter as chat and a list of words for staff (`names.ts`). A second ravi on a campus becomes ravi 2. It is sent after connecting, never in the address, and is never logged. It is kept with the open connection, and with that person's songs and games until those go. The all-day boards only ever have made-up names, being public and out of reach of a report.
+- A typed name can be reported like a line of chat, and both kinds of report count together. When someone is silenced their made-up name comes back, and they can't type another until it is over.
+- Typed names and chat are the only text accepted, and pages must draw both as text. Board and game bytes don't go through the word filter, so pages must never show them as words. Addresses are hashed, change hash daily, and the hash is kept only while the connection is open, or for the five minutes of a silence. Everyone also has a number that stays the same through a change of name; it is different on every campus and says nothing about their key.
+- The chess, carrom and table tennis boards are only taken from the people sitting there, and a chess or carrom move only from the side whose turn it is. The server doesn't know the rules of either; the other player's page checks the move, and may put back the board from just before it. Every move is answered: taken, or here is what is really on the table. A page that hears nothing for three seconds checks its line, and one that comes back is told what is there. So both players end up with the same board, though a move made while the line was down may be lost.
 - Scores are reported by the page, so a determined cheat can post a believable one. It appears under a made-up name and is gone by midnight.

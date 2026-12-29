@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { InSteps } from './bit-by-bit'
 import { indoors } from './interior-room'
 import { endEngine, engineFor, SPEAKERS, type Engine } from './music-engine'
 import { BOARD, boardPose, buildFixtures, bulbColour, CUSHIONS, DESK, FLOOR, lampSpots, spot, stackTops, stageLook, strings } from './music-place'
@@ -171,7 +172,7 @@ function createBoard(parent: THREE.Object3D, low: boolean) {
 }
 
 /** The jukebox at the open-air theatre: speakers, a desk, lamps that breathe with the song, and somewhere to sit and listen. */
-export function createMusic(stage: Stage, options: MusicOptions = {}): Music {
+export function* startMusic(stage: Stage, options: MusicOptions = {}): InSteps<Music> {
   const { tier, air, player, camera } = stage
   const low = tier === 'low'
   const engine = engineFor(stage)
@@ -180,9 +181,12 @@ export function createMusic(stage: Stage, options: MusicOptions = {}): Music {
   const group = new THREE.Group()
   group.name = 'music'
   stage.scene.add(group)
-  buildFixtures(group, tier)
+  yield
+  yield* buildFixtures(group, tier)
+  yield
   const board = createBoard(group, low)
   board.show(undefined, '', 'tuning up', 0)
+  yield
 
   const lamps = lampSpots(tier)
   const matrix = new THREE.Matrix4()
@@ -208,6 +212,7 @@ export function createMusic(stage: Stage, options: MusicOptions = {}): Music {
     pools.setMatrixAt(i, matrix.compose(b, turn.identity(), size.set(1, 1, 1)))
   })
 
+  yield
   const points = strings(tier).flatMap(line => (low ? line.filter((_, i) => i % 2 === 1) : line.slice(1, -1)))
   const bulbs = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.075, low ? 0 : 1), new THREE.MeshBasicMaterial(), points.length)
   points.forEach((point, i) => {
@@ -215,6 +220,7 @@ export function createMusic(stage: Stage, options: MusicOptions = {}): Music {
     bulbs.setColorAt(i, colour.set(bulbColour(i)))
   })
 
+  yield
   const noteCount = low ? 8 : 18
   const tops = stackTops()
   const notePlaces = new Float32Array(noteCount * 3)
@@ -361,7 +367,7 @@ export function createMusic(stage: Stage, options: MusicOptions = {}): Music {
     since = 0
     const { playing, trouble } = engine.view()
     const track = playing ? engine.shelf.get(playing.track) : undefined
-    const note = trouble === 'off' ? 'the desk is closed' : trouble ? 'no word from apple' : 'tuning up'
+    const note = trouble === 'off' ? 'the desk is closed' : trouble === 'busy' ? 'apple is busy' : trouble ? 'no word from apple' : 'tuning up'
     board.show(track, playing?.by ?? '', note, engine.progress())
     sign.text = track ? `on now: ${shortTitle(track.title).toLowerCase()}` : 'open-air theatre'
   }
@@ -375,7 +381,7 @@ export function createMusic(stage: Stage, options: MusicOptions = {}): Music {
       const playing = !view.trouble && !!view.playing
       if (hearing && view.trouble && !told) {
         told = true
-        stage.bus.emit('say', { text: view.trouble === 'off' ? 'the music is switched off for now.' : "the speakers can't reach apple. the crickets will cover.", tone: 'plain' })
+        stage.bus.emit('say', { text: view.trouble === 'off' ? 'the music is switched off for now.' : view.trouble === 'busy' ? 'apple is busy. the songs we know still play.' : "the speakers can't reach apple. the crickets will cover.", tone: 'plain' })
       } else if (!view.trouble) told = false
       const far = Math.hypot(camera.position.x - SPEAKERS.x, camera.position.z - SPEAKERS.z)
       group.visible = far < SEEN && !indoors.hidden

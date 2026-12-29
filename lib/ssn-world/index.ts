@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { createAir } from './air'
+import { createChores, inSteps, type InSteps } from './bit-by-bit'
 import { namedHalls, raiseBuildings } from './buildings'
+import { orNothing, unlessCalledOff } from './called-off'
 import { careful, type Clearing } from './clearing'
 import { directory } from './directory'
 import { Ground } from './ground'
@@ -8,18 +10,20 @@ import { begin, guard, guardBus, report } from './guard'
 import { furnishing, laying, pathsToDoors, planting } from './grounds'
 import { indoors, interiorOf } from './interior'
 import { Kit } from './kit'
-import { clockTower, fountainGarden, heightAt, mainGate, openAirStage } from './landmarks'
+import { clockTower, fountainGarden, freshMatter, heightAt, mainGate, openAirStage } from './landmarks'
 import { createLate, LATE, type Fetched, type Late, type Part } from './late'
-import { forgetMaterials, shared } from './materials'
+import { shared } from './materials'
 import { placeMusic } from './music-place'
 import { createPacer } from './pacer'
+import { shadowsOff } from './shadows-off'
+import { skylight } from './sky'
 import { placeFun } from './fun-place'
 import type { Social } from '../ssn-live/social'
 import type { People } from './people'
 import { GATE, PLACES, TOWER } from './places'
 import { placeShops } from './shops-place'
 import { createBus, VIEWS, type Air, type Player, type Prompt, type Stage, type System, type Tag, type Tier, type View } from './stage'
-import type { createTraffic } from './traffic'
+import type { Traffic } from './traffic'
 import { Forest } from './trees'
 import type { Campus, Place, Point } from './types'
 import { Walker } from './walker'
@@ -84,6 +88,8 @@ export type Progress = (done: number, doing: string) => void
 
 const STEPS = ['laying roads', 'raising buildings', 'landmarks', 'drawing the map', 'planting trees', 'growing trees', 'waking the campus']
 const SLICE = 9
+/** Milliseconds a frame for a part that is starting while you walk about. */
+const STARTING = 6
 
 const breathe = () => new Promise<void>(resolve => {
   const { port1, port2 } = new MessageChannel()
@@ -100,6 +106,8 @@ const fetchFiner = async () => {
   return { growGrass, createPost }
 }
 type Finer = Awaited<ReturnType<typeof fetchFiner>>
+/** How long the build stands still for them, in milliseconds. A slow phone line gets a plainer picture, not a longer wait. */
+const FINER = 8000
 
 /** The parts that carry on while you are inside a room; the campus outside stands still and is not drawn. */
 const INDOORS = new Set(['live', 'weather', 'people', 'audio', 'music', 'interior', 'library', 'dressing', 'company', 'common', 'games', 'festival'])
@@ -109,6 +117,8 @@ const INDOORS = new Set(['live', 'weather', 'people', 'audio', 'music', 'interio
  * If it is called off, or anything goes wrong (`onProgress` throwing included), nothing it made is left behind.
  */
 export async function loadWorld(canvas: HTMLCanvasElement, campus: Campus, options: WorldOptions, onProgress?: Progress): Promise<World> {
+  const { signal } = options
+  signal?.throwIfAborted()
   /** Comes down while the rest is being built. The world is whole without it. */
   const finer = options.tier === 'low' ? null : fetchFiner().catch((error): null => {
     report('fetching the finer things', error)
@@ -119,9 +129,12 @@ export async function loadWorld(canvas: HTMLCanvasElement, campus: Campus, optio
   const share = 0.8
   let longest = 0
   let world: World | null = null
+  let asked = false
+  /** Every wait goes through here, so that calling the build off ends it there and then and not when the wait would have. */
+  const pause: Pause = coming => unlessCalledOff(signal, coming)
   const tell = (done: number, doing: string) => {
     onProgress?.(done, doing)
-    options.signal?.throwIfAborted()
+    signal?.throwIfAborted()
   }
   try {
     while (!world) {
@@ -133,12 +146,15 @@ export async function loadWorld(canvas: HTMLCanvasElement, campus: Campus, optio
       else {
         tell(((STEPS.indexOf(step.value) + 0.5) / STEPS.length) * share, step.value)
         // The first of them is wanted right after this step.
-        if (step.value === STEPS[5]) extras = await finer
-        await breathe()
+        if (step.value === STEPS[5] && finer && !asked) {
+          asked = true
+          extras = await pause(orNothing(FINER, finer))
+        }
+        await pause(breathe())
       }
     }
     world.built.longest = longest
-    await warm(world, done => tell(share + (1 - share) * done, 'warming up'))
+    await warm(world, done => tell(share + (1 - share) * done, 'warming up'), pause)
     tell(1, 'ready')
     return world
   } catch (error) {
@@ -149,11 +165,13 @@ export async function loadWorld(canvas: HTMLCanvasElement, campus: Campus, optio
   }
 }
 
+type Pause = <T>(coming: Promise<T>) => Promise<T>
+
 /**
  * Compiles every shader and sends every mesh to the graphics card, a few at a time,
  * so that nothing stalls the first time you turn to face it.
  */
-async function warm(world: World, onProgress: (done: number) => void) {
+async function warm(world: World, onProgress: (done: number) => void, pause: Pause) {
   const { renderer, scene, camera } = world.stage
   const lights: THREE.Object3D[] = []
   const drawn: { object: THREE.Object3D; culled: boolean; visible: boolean }[] = []
@@ -169,12 +187,12 @@ async function warm(world: World, onProgress: (done: number) => void) {
   for (const object of [...scene.children]) {
     if (performance.now() > until) {
       onProgress(0)
-      await breathe()
+      await pause(breathe())
       until = performance.now() + SLICE
     }
     compiling.push(renderer.compileAsync(object, camera, scene))
   }
-  for (const each of await Promise.allSettled(compiling)) if (each.status === 'rejected') console.warn(each.reason)
+  for (const each of await pause(Promise.allSettled(compiling))) if (each.status === 'rejected') console.warn(each.reason)
   const layers = camera.layers.mask
   const LAYER = 31
   for (const light of lights) light.layers.enable(LAYER)
@@ -197,7 +215,7 @@ async function warm(world: World, onProgress: (done: number) => void) {
       object.visible = visible
     }
     onProgress((i + batch) / drawn.length)
-    await breathe()
+    await pause(breathe())
   }
   for (const light of lights) light.layers.disable(LAYER)
   camera.layers.mask = layers
@@ -231,7 +249,10 @@ function* spread<T>(what: string, step: string, build: () => Generator<undefined
 
 const FIRST = new Set(['water', 'lawn', 'parking', 'cricket', 'athletics', 'soccer', 'tennis', 'basketball'])
 
-/** Gives back everything in the scene that the graphics card is holding. */
+/** These hold whatever the world that is up now has put in them, so they are never the scene's own to give back. */
+const LENT = new Set<unknown>([...Object.values(shared), ...Object.values(skylight)])
+
+/** Gives back everything in the scene that the graphics card is holding, and nothing that another world could be using. */
 function strip(scene: THREE.Scene) {
   const textures = new Set<THREE.Texture>()
   const keep = (value: unknown) => {
@@ -243,20 +264,17 @@ function strip(scene: THREE.Scene) {
     object.geometry.dispose()
     for (const material of [object.material].flat() as THREE.Material[]) {
       Object.values(material).forEach(keep)
-      if (material instanceof THREE.ShaderMaterial) for (const uniform of Object.values(material.uniforms)) keep(uniform.value)
+      if (material instanceof THREE.ShaderMaterial) for (const uniform of Object.values(material.uniforms)) if (!LENT.has(uniform)) keep(uniform.value)
       material.dispose()
     }
     object.customDepthMaterial?.dispose()
     object.customDistanceMaterial?.dispose()
     if (object instanceof THREE.InstancedMesh) object.dispose()
   })
-  keep(shared.tint.value)
-  shared.tint.value = null
   keep(scene.background)
   keep(scene.environment)
   for (const texture of textures) texture.dispose()
   scene.clear()
-  forgetMaterials()
 }
 
 /** Puts the world together, a step at a time. Each step says what is being done. */
@@ -309,21 +327,35 @@ function* construct(canvas: HTMLCanvasElement, campus: Campus, { tier, still, li
   }
   /** How long each part took to start, in milliseconds. */
   const starts: Record<string, number> = {}
+  /** Marks what is made for the part it is made for, and keeps the time. One made in steps is marked again at each. */
   const by = <T>(name: string, create: () => T) => () => {
-    maker = name
-    const from = performance.now()
-    try {
-      return create()
-    } finally {
-      starts[name] = Math.round(performance.now() - from)
+    const during = <R>(run: () => R) => {
+      maker = name
+      const from = performance.now()
+      try {
+        return run()
+      } finally {
+        starts[name] = Math.round((starts[name] ?? 0) + performance.now() - from)
+      }
     }
+    const made = during(create)
+    if (!inSteps(made)) return made
+    return (function* () {
+      for (;;) {
+        const step = during(() => made.next())
+        if (step.done) return step.value
+        yield
+      }
+    })() as T
   }
   const camera = new THREE.PerspectiveCamera(62, 1, 0.15, 5000)
   shared.nearTrees.value = light ? 42 : 72
   shared.farTrees.value = light ? 190 : 300
   shared.detail.value = light ? 100 : tier === 'mid' ? 140 : 230
 
+  freshMatter()
   let ground = new Ground()
+  clearing.add('the ground', () => ground.dispose())
   const forest = new Forest()
   let kit = new Kit({ detail: tier })
   kit.owner = 'ground'
@@ -344,6 +376,7 @@ function* construct(canvas: HTMLCanvasElement, campus: Campus, { tier, still, li
   }
   if (!(yield* spread('laying the ground', STEPS[0], lay(campus)))) {
     // Start again with only what the first map had, rather than leave the campus without roads.
+    ground.dispose()
     ground = new Ground()
     kit = new Kit({ detail: tier })
     kit.owner = 'ground'
@@ -463,7 +496,7 @@ function* construct(canvas: HTMLCanvasElement, campus: Campus, { tier, still, li
   yield STEPS[6]
   // The rest are not even downloaded until the campus is up. They stand here as parts that do nothing yet.
   const got: Partial<Fetched> = {}
-  const part = <K extends Part, T extends System>(name: K, create: (from: Fetched[K]) => T) => guard(name, by(name, () => create(got[name] as Fetched[K])), true)
+  const part = <K extends Part, T extends System>(name: K, create: (from: Fetched[K]) => T | InSteps<T>) => guard(name, by(name, () => create(got[name] as Fetched[K])), true)
   // One lamp for each field, or one between them on a phone, and two for the shops.
   for (let i = light ? 3 : 4; i--;) {
     const lamp = new THREE.PointLight('#fff', 0, 1)
@@ -471,12 +504,12 @@ function* construct(canvas: HTMLCanvasElement, campus: Campus, { tier, still, li
     scene.add(lamp)
   }
   const live = part('live', from => from.createLive(stage, endpoint))
-  const people = part('people', from => from.createPeople(stage))
-  const shops = part('shops', from => from.createShops(stage))
+  const people = part('people', from => from.startPeople(stage))
+  const shops = part('shops', from => from.startShops(stage))
   const quests = part('quests', from => from.createQuests(stage, live))
-  const traffic = part('traffic', from => from.createTraffic(stage))
+  const traffic = part('traffic', from => from.startTraffic(stage))
   const fun = part('fun', from => from.createFun(stage))
-  const sports = part('sports', from => from.createSports(stage))
+  const sports = part('sports', from => from.startSports(stage))
   const audio = part('audio', from => from.createAudio(stage))
   const library = part('library', from => from.createLibrary(stage))
   const dressing = part('dressing', from => from.dressingOf(stage))
@@ -487,14 +520,17 @@ function* construct(canvas: HTMLCanvasElement, campus: Campus, { tier, still, li
   }
   const ridden = () => {
     const rides = traffic.rides as unknown
-    return rides && typeof rides === 'object' ? (rides as NonNullable<ReturnType<typeof createTraffic>['rides']>) : undefined
+    return rides && typeof rides === 'object' ? (rides as NonNullable<Traffic['rides']>) : undefined
   }
   const gather: People['gather'] = (...crowd) => people.gather(...crowd)
   const pulse = (beat: number | null) => people.dance(beat)
-  const music = part('music', from => from.createMusic(stage, { social: social(), gather, dance: pulse }))
+  const music = part('music', from => from.startMusic(stage, { social: social(), gather, dance: pulse }))
   const games = part('games', from => from.createGames(stage, social, {
-    before: () => quests.drop(), busy: () => typeof quests.run?.index === 'number' || typeof sports.current?.line === 'string',
-    sounding: () => audio.on, gather, pulse, rides: ridden, ways: () => quests.ways,
+    before() {
+      quests.drop()
+      quests.dismiss()
+    },
+    busy: () => typeof sports.current?.line === 'string', studying: () => typeof quests.run?.index === 'number', sounding: () => audio.on, gather, pulse, rides: ridden, ways: () => quests.ways,
   }))
   const festival = part('festival', from => from.createFestival(stage, {
     social, dress: code => people.setAvatar(code), real: () => weather.report.live === true,
@@ -588,16 +624,11 @@ function* construct(canvas: HTMLCanvasElement, campus: Campus, { tier, still, li
     if (object instanceof THREE.DirectionalLight && object.castShadow) sun.light = object
   })
   if (sun.light) sun.light.shadow.autoUpdate = false
+  /** Odds and ends to be done while you walk about, a little each frame. */
+  const chores = createChores(report)
   /** How far the world has had to cut back since it was built: 0 not at all, 1 detail and reach, 2 shadows too. */
   let eased = 0
   let strain = 0
-  const shadowless = () => {
-    renderer.shadowMap.enabled = false
-    scene.traverse(object => {
-      if (!(object instanceof THREE.Mesh)) return
-      for (const material of Array.isArray(object.material) ? object.material : [object.material]) material.needsUpdate = true
-    })
-  }
   // A phone gets no shadow map at all.
   if (light) renderer.shadowMap.enabled = false
   /** Called when the picture is already as soft as allowed and frames still run long. */
@@ -608,7 +639,7 @@ function* construct(canvas: HTMLCanvasElement, campus: Campus, { tier, still, li
       shared.detail.value *= 0.6
       shared.nearTrees.value *= 0.7
       shared.farTrees.value *= 0.75
-    } else shadowless()
+    } else chores.add('turning shadows off', shadowsOff(renderer, scene, camera, () => Boolean(indoors.room) || interior.busy))
     const lower = TIERS[Math.max(0, TIERS.indexOf(tier) - eased)]
     remember(lower)
     onTier?.(lower)
@@ -626,7 +657,12 @@ function* construct(canvas: HTMLCanvasElement, campus: Campus, { tier, still, li
    * the way into one, has others: a part that starts meanwhile would have its shaders made again as you step outside.
    */
   const outdoors = new THREE.Scene()
-  /** Starts a late part and brings it on once its shaders are ready, off the main thread where the browser can. False if it would not start. */
+  /** What a part that is half made has put in the scene so far. */
+  let half: THREE.Group | null = null
+  /**
+   * Starts a late part, a little at a time if it was made for that, and brings it on once its shaders are ready, off
+   * the main thread where the browser can. False if it would not start, `going` until it is all there.
+   */
   const wake = (name: Part, late: System) => {
     if (gone) return false
     const lit = lights()
@@ -634,17 +670,22 @@ function* construct(canvas: HTMLCanvasElement, campus: Campus, { tier, still, li
     if (!outdoors.children.length) scene.traverseVisible(object => {
       if (object instanceof THREE.Light) outdoors.add(object.clone())
     })
-    let up = false
-    const group = wings = new THREE.Group()
-    group.name = 'wings'
-    group.visible = false
-    try {
+    let up: boolean | 'going' = false
+    const group = half ??= new THREE.Group()
+    if (!group.parent) {
+      group.name = 'wings'
+      group.visible = false
       add(group)
-      up = begin(late)
+    }
+    wings = group
+    try {
+      up = begin(late, performance.now() + STARTING)
     } finally {
       wings = null
+      if (up !== 'going') half = null
     }
     if (lights() !== lit) report('a late part', new Error(`${name} changed the lights from ${lit} to ${lights()} after the shaders were ready`))
+    if (up === 'going') return up
     if (light) renderer.shadowMap.enabled = false
     if (!up) {
       // Half a part is no part: what it had put in the scene goes with it. Its materials may be somebody else's too.
@@ -660,9 +701,17 @@ function* construct(canvas: HTMLCanvasElement, campus: Campus, { tier, still, li
       remove(group)
     }
     setTimeout(enter, 4000)
-    outdoors.fog = scene.fog
-    outdoors.environment = scene.environment
-    renderer.compileAsync(group, camera, indoors.room || interior.busy ? outdoors : scene).then(enter, enter)
+    chores.add(`shaders for ${name}`, (function* () {
+      const compiling: Promise<unknown>[] = []
+      // Several things of one part often share a shader, so each is asked for on its own: none of them takes long.
+      for (const object of [...group.children]) {
+        outdoors.fog = scene.fog
+        outdoors.environment = scene.environment
+        compiling.push(renderer.compileAsync(object, camera, indoors.room || interior.busy ? outdoors : scene))
+        yield
+      }
+      void Promise.allSettled(compiling).then(enter)
+    })())
     return true
   }
   const late = createLate<Part>(([
@@ -724,9 +773,14 @@ function* construct(canvas: HTMLCanvasElement, campus: Campus, { tier, still, li
     sun.wait = 0
     if (sun.light) sun.light.shadow.needsUpdate = true
   }
+  /** The last picture was of a room. */
+  let indoorsLast = false
   const shade = () => {
     const lamp = sun.light
     if (!lamp) return
+    // Shadows are drawn by shaders made for the lamps of the picture before, and a room's are others: the first picture
+    // outside, which is still dark, goes without, or two more would have to be made on the spot.
+    if (indoorsLast) return void (indoorsLast = false)
     v.copy(lamp.position).sub(lamp.target.position).normalize()
     const moved = lamp.target.position.distanceToSquared(sun.aim) > 0.01 || v.dot(sun.from) < 0.999998
     if (!moved && --sun.wait > 0) return
@@ -858,7 +912,8 @@ function* construct(canvas: HTMLCanvasElement, campus: Campus, { tier, still, li
 
   const draw = (delta: number) => {
     step(delta)
-    if (!indoors.hidden) tend()
+    if (indoors.hidden) indoorsLast = true
+    else tend()
     present()
 
     const labels: Label[] = []
@@ -902,7 +957,8 @@ function* construct(canvas: HTMLCanvasElement, campus: Campus, { tier, still, li
     // Waiting parts start every dozen quick frames, or after a second whatever the frame rate: a slow device still gets them all.
     if (mode === 'walk') late.land()
     late.pump(now, interior.busy)
-    if (((++frames % 12 === 0 && elapsed < 0.1) || now - woke > 1000) && late.next()) woke = now
+    if ((late.going || (++frames % 12 === 0 && elapsed < 0.1) || now - woke > 1000) && late.next()) woke = now
+    chores.run(STARTING)
     try {
       draw(Math.min(elapsed, 0.25))
     } catch (error) {

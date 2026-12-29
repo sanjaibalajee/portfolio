@@ -84,9 +84,16 @@ export type Indoor = {
 export type Interior = System & {
   add: (place: Indoor) => void
   /** Go in. With `instant` you are there at once: the place is built in one go if it has to be, and the screen is dark until it can be drawn. */
-  enter: (id: string, instant?: boolean, arrive?: Spot) => void
+  enter: (id: string, instant?: boolean, arrive?: Spot & { seat?: number }) => void
   /** Go back out to the place's door, or to `depart` when given. */
   leave: (instant?: boolean, depart?: Spot) => void
+  /**
+   * Out to the door at once, whatever fade is under way, because the world is about to be put away. Says which place they
+   * were in or on their way into, and where in it they were, so that the next world can take them back: null if neither.
+   */
+  stepOut: () => { id: string; at?: Point; look?: Point; seat?: number } | null
+  /** Runs when the host goes, for whatever hangs on to it but may never be started as a part of the world. */
+  whenGone: (clear: () => void) => void
   /** The id of the place the player is in, once the fade has cleared. */
   readonly inside: string | null
   /** The screen is dark while a room is got ready. Anything heavy that can wait should, and nothing is being drawn. */
@@ -203,6 +210,9 @@ function createInterior(stage: Stage): Interior {
     for (let x = bounds.x0 - BEYOND; x < bounds.x1 + BEYOND + TILE; x += TILE) for (let z = bounds.z0 - BEYOND; z < bounds.z1 + BEYOND + TILE; z += TILE) walker.solids?.forget(x, z)
   }
   let indoor: Surroundings | null = null
+  /** The fade is on its way out of a place. */
+  let leaving = false
+  const goodbyes: (() => void)[] = []
   /** The screen is kept dark over this room, which you are already in, until it can be drawn without a stop. */
   let covered: { entry: Held; /** By the clock on the wall, and by the world's own. */ since: number; at: number; drawn: boolean } | null = null
   /** The room that is being got ready while the screen darkens. */
@@ -337,7 +347,7 @@ function createInterior(stage: Stage): Interior {
     entry.fittings = {}
   }
 
-  const settle = (entry: Held, arrive: Spot) => {
+  const settle = (entry: Held, arrive: Spot & { seat?: number }) => {
     now = entry
     indoors.room = entry.place.room
     indoors.hidden = true
@@ -354,19 +364,23 @@ function createInterior(stage: Stage): Interior {
     seat = -1
     stage.place(arrive.at, arrive.look)
     entry.fittings.entered?.()
+    if (arrive.seat !== undefined && !entry.fittings.taken?.(arrive.seat)) sit(arrive.seat)
   }
 
-  /** Puts the campus back. With a spot, the player is stood there; without, they are left wherever they have been taken. */
+  /**
+   * Puts the campus back. With a spot, the player is stood there; without, they are left wherever they have been taken.
+   * `indoors.id` is cleared last: until they are standing outside, nobody else may be told where they are.
+   */
   const restore = (depart: Spot | null) => {
     const entry = now
     if (!entry) return
     now = null
+    leaving = false
     if (covered?.entry === entry) covered = null
     scene.visible = true
     view.until = 0
     indoors.room = null
     indoors.hidden = false
-    indoors.id = null
     scene.remove(rig, entry.group!)
     scene.background = backdrop
     show()
@@ -375,8 +389,13 @@ function createInterior(stage: Stage): Interior {
     if (seat >= 0) player.seated = false
     seat = -1
     entry.leftAt = stage.time
-    entry.fittings.left?.()
     if (depart) stage.place(depart.at, depart.look)
+    indoors.id = null
+    try {
+      entry.fittings.left?.()
+    } catch (error) {
+      report(`leaving ${entry.place.id}`, error)
+    }
   }
 
   const fadeTo = (then: () => boolean | void, wait = 0) => {
@@ -486,6 +505,17 @@ function createInterior(stage: Stage): Interior {
     }
   }
 
+  /** Still where the room is, and not taken off somewhere since. */
+  const isStillIn = ({ place }: Held) => within(place.room.bounds, player.position.x, player.position.z, BEYOND - 1)
+  /** Drops whatever fade is under way, with the screen clear. */
+  const lift = () => {
+    towards = shade = 0
+    atBlack = coming = covered = null
+    leaving = false
+    scene.visible = true
+    veil.style.opacity = '0'
+  }
+
   const host: Interior = {
     add(place) {
       if (!held.has(place.id)) held.set(place.id, { place, group: null, fittings: {}, steps: null, extra: [], unmade: null, waiting: 0, broken: false, leftAt: 0 })
@@ -507,11 +537,11 @@ function createInterior(stage: Stage): Interior {
       coming = entry
       // A build that is not finished keeps the screen dark and is asked again next frame; so do shaders that are not ready.
       fadeTo(() => {
-        coming = null
         if (now === entry) return uncovered()
         scene.visible = false
         indoors.hidden = true
         if (!work(entry, WORK.dark)) return false
+        coming = null
         if (entry.broken) {
           indoors.hidden = !!now
           return scene.visible = true
@@ -524,8 +554,21 @@ function createInterior(stage: Stage): Interior {
       const entry = now
       if (!entry || towards) return
       const go = () => restore(depart ?? entry.place.depart)
-      if (instant) go()
-      else fadeTo(go)
+      if (instant) return go()
+      leaving = true
+      fadeTo(go)
+    },
+    stepOut() {
+      const [entry, onTheWay] = [now, coming]
+      const { position: { x, z }, yaw } = player
+      const was = entry && !leaving && isStillIn(entry) ? { id: entry.place.id, at: [x, z] as Point, look: [x - Math.sin(yaw), z - Math.cos(yaw)] as Point, seat: seat < 0 ? undefined : seat } : null
+      lift()
+      if (entry) restore(isStillIn(entry) ? entry.place.depart : null)
+      else if (onTheWay) indoors.hidden = false
+      return onTheWay ? { id: onTheWay.place.id } : was
+    },
+    whenGone(clear) {
+      goodbyes.push(clear)
     },
     get inside() {
       return now && !towards ? now.place.id : null
@@ -563,9 +606,12 @@ function createInterior(stage: Stage): Interior {
       else outdoorsNow(delta)
     },
     dispose() {
-      restore(null)
-      indoors.hidden = false
-      scene.visible = true
+      const [entry, onTheWay] = [now, coming]
+      lift()
+      // This is also how a fault in here ends. Whoever is inside must be stood outside, or their place in the room is told to everybody.
+      if (entry) restore(isStillIn(entry) ? entry.place.depart : null)
+      else if (onTheWay) indoors.hidden = false
+      for (const clear of goodbyes.splice(0)) clear()
       for (const entry of held.values()) forget(entry)
       windows.material.dispose()
       veil.remove()

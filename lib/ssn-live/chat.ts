@@ -46,12 +46,18 @@ export class Chat {
     const { state } = this
     const author = state.authors.find(one => one.line === line)
     if (!author || author.key === by) return null
-    let reports = state.reports.find(one => one.key === author.key)
-    if (!reports) state.reports.push((reports = { key: author.key, by: [] }))
+    this.accuse(author.key, by, now)
+    return author.key
+  }
+
+  /** The same without a line, for a name. */
+  accuse(key: string, by: string, now: number) {
+    const { state } = this
+    let reports = state.reports.find(one => one.key === key)
+    if (!reports) state.reports.push((reports = { key, by: [] }))
     if (state.reports.length > 100) state.reports.shift()
     reports.by = [...reports.by.filter(one => one.key !== by && Math.abs(now - one.at) < REPORT_COUNTS_FOR), { key: by, at: now }]
     if (reports.by.length > 64) reports.by.shift()
-    return author.key
   }
 
   reportersOf(key: string, now: number): readonly string[] {

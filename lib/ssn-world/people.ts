@@ -1,11 +1,12 @@
 import * as THREE from 'three'
 import { randomAvatar, type Avatar } from '../ssn-live/avatar'
-import { createAnimals, PERCHES } from './animals'
+import { startAnimals, PERCHES } from './animals'
 import type { Beast } from './animals-ground'
+import type { InSteps } from './bit-by-bit'
 import { ACT, blankDraw, DANCES, emoteAct, Figures, gait, LOOK_ROWS, POSTURE, SEAT, setDance } from './figure'
 import { stepOf } from './people-acts'
 import { random } from './geo'
-import { createCrowd, ease, hash, type Agent, type Around, type Gathering, type Hazard } from './people-crowd'
+import { startCrowd, ease, hash, type Agent, type Around, type Gathering, type Hazard } from './people-crowd'
 import { dayKind } from './people-day'
 import { dateOf, dayOf, isExamWeek } from './festival-calendar'
 import { someone } from './people-looks'
@@ -78,13 +79,16 @@ const VISITORS = 64
 const BENCH = 0.42
 const body = (): Body => ({ x: 0, z: 0, phase: 0, stride: 0, act: 0, weight: 0, fresh: true, scale: 0 })
 
-/** Students, staff, other visitors, and the animals. */
-export function createPeople(stage: Stage): People {
+/** Students, staff, other visitors, and the animals, a little at a time. */
+export function* startPeople(stage: Stage): InSteps<People> {
   const { ground } = stage
-  const crowd = createCrowd({ campus: stage.campus, solid: ground.isSolid, blocked: ground.blocked, height: ground.heightAt, tier: stage.tier }, STONE_SEATS.filter(seat => !PERCHES.includes(seat)))
+  const crowd = yield* startCrowd({ campus: stage.campus, solid: ground.isSolid, blocked: ground.blocked, height: ground.heightAt, tier: stage.tier }, STONE_SEATS.filter(seat => !PERCHES.includes(seat)))
   const { agents } = crowd
+  yield
   const figures = new Figures(stage.scene, agents.length + VISITORS + 2, stage.tier)
-  const animals = createAnimals(stage)
+  yield
+  const animals = yield* startAnimals(stage)
+  yield
   // Rows in the table of looks: the crowd first, then the visitors, and the last one is the player's.
   const OWN = LOOK_ROWS - 1
   const dressed = new Int32Array(agents.length)

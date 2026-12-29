@@ -70,10 +70,10 @@ export function Stick({ world }: { world: World }) {
         <div className="-ml-[var(--reach)] -mt-[var(--reach)] size-[calc(var(--reach)*2)] rounded-full border-2 border-white/60 bg-[#0f1418]/40 transition-[opacity,border-color,box-shadow] duration-150 group-data-[stick=rest]:opacity-75 group-data-[stick=run]:border-[#ffcf4a] group-data-[stick=run]:shadow-[0_0_0_4px_rgb(255_207_74/.28)] group-data-[stick=on]:border-[#ffcf4a]" />
       </div>
       <div ref={knob} className="absolute left-0 top-0 will-change-transform">
-        <div className="-ml-7 -mt-7 size-14 rounded-full border border-black/15 bg-white/85 shadow-md transition-[opacity,background-color,scale] duration-150 group-data-[stick=rest]:opacity-75 group-data-[stick=held]:scale-105 group-data-[stick=run]:scale-110 group-data-[stick=run]:bg-[#ffcf4a] group-data-[stick=on]:bg-[#ffcf4a]" />
+        <div className="-ml-[28px] -mt-[28px] size-[56px] rounded-full border border-black/15 bg-white/85 shadow-md transition-[opacity,background-color,scale] duration-150 group-data-[stick=rest]:opacity-75 group-data-[stick=held]:scale-105 group-data-[stick=run]:scale-110 group-data-[stick=run]:bg-[#ffcf4a] group-data-[stick=on]:bg-[#ffcf4a]" />
       </div>
       <div ref={lock} style={{ opacity: 0 }} className="group/lock absolute left-0 top-0 will-change-transform">
-        <div className="-ml-5 -mt-5 grid size-10 place-items-center rounded-full border-2 border-white/60 bg-[#0f1418]/70 text-white group-data-shut/lock:border-[#ffcf4a] group-data-shut/lock:bg-[#ffcf4a] group-data-shut/lock:text-neutral-950"><ChevronsUp size={20} /></div>
+        <div className="-ml-[20px] -mt-[20px] grid size-[40px] place-items-center rounded-full border-2 border-white/60 bg-[#0f1418]/70 text-white group-data-shut/lock:border-[#ffcf4a] group-data-shut/lock:bg-[#ffcf4a] group-data-shut/lock:text-neutral-950"><ChevronsUp size={20} /></div>
         <p className="absolute left-6 top-0 -translate-y-1/2 whitespace-nowrap rounded bg-[#0f1418]/70 px-2 py-0.5 text-[11px] text-white group-data-left:left-auto group-data-left:right-6 group-data-[stick=on]:-top-9 group-data-[stick=on]:-left-13 group-data-left:group-data-[stick=on]:left-auto group-data-left:group-data-[stick=on]:-right-13">keeps going<span className="hidden group-data-[stick=on]:inline">. tap to stop</span></p>
       </div>
     </div>

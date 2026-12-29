@@ -399,7 +399,7 @@ test('messages from the future, half messages and rubbish are ignored', async ()
   browser()
   const person = arrival({ slot: 9, name: 60_000, state: { ...stillState(), x: 5 } })
   const odd = await impostor(send => {
-    send(encodeHello({ now: Date.now(), slot: 1, name: 3, look: 4, online: 2, chat: 0, people: [person] }))
+    send(encodeHello({ now: Date.now(), slot: 1, name: 3, ref: 3, look: 4, online: 2, chat: 0, people: [person] }))
     send('hello?')
     send(new Uint8Array([99, 1, 2, 3]))
     send(new Uint8Array(0))
@@ -418,7 +418,7 @@ test('a server clock put back an hour does not freeze anyone', async () => {
   let jump = 0
   const state = (x: number) => arrival({ slot: 9, state: { ...stillState(), x, speed: 3 } })
   const server = await impostor(send => {
-    send(encodeHello({ now: Date.now(), slot: 1, name: 3, look: 4, online: 2, chat: 0, people: [state(0)] }))
+    send(encodeHello({ now: Date.now(), slot: 1, name: 3, ref: 3, look: 4, online: 2, chat: 0, people: [state(0)] }))
     let x = 0
     const timer = setInterval(() => send(encodeTick({ now: Date.now() + jump, online: 2, left: [], arrived: [], changed: [], moved: [state((x += 0.4))] })), 130)
     cleanups.push(() => clearInterval(timer))
@@ -435,7 +435,7 @@ test('a server clock put back an hour does not freeze anyone', async () => {
 test('a dead line is noticed after a change of network, and a hidden tab goes quiet', { timeout: 20_000 }, async t => {
   const page = browser()
   // Says hello, then nothing ever again: what a phone sees after walking out of wifi.
-  const dead = await impostor(send => send(encodeHello({ now: Date.now(), slot: 1, name: 3, look: 4, online: 5, chat: 0, people: [] })))
+  const dead = await impostor(send => send(encodeHello({ now: Date.now(), slot: 1, name: 3, ref: 3, look: 4, online: 5, chat: 0, people: [] })))
   const { live, player } = world(dead.base)
   await until(() => live.status === 'on')
   await wait(50)

@@ -1,3 +1,4 @@
+import { atOnce, type InSteps } from './bit-by-bit'
 import { inside } from './geo'
 import { AVENUE, SIDE_PATH, TERRACE } from './landmark-terrace'
 import { GARDEN, TOWER } from './places'
@@ -33,8 +34,8 @@ function kindOf(name: string): DoorKind | null {
 
 type Node = { x: number; z: number; to: number[]; wide: number[] }
 
-/** Everything on campus you can walk along, joined up where the pieces meet, and the doors that open onto it. */
-export function walkways({ campus, solid }: Site) {
+/** Everything on campus you can walk along, joined up where the pieces meet, and the doors that open onto it. Found a little at a time. */
+export function* findWalkways({ campus, solid }: Site) {
   const nodes: Node[] = []
   const clear = (ax: number, az: number, bx: number, bz: number) => {
     const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5)
@@ -61,7 +62,7 @@ export function walkways({ campus, solid }: Site) {
     nodes[b].to.push(a)
     nodes[b].wide.push(width)
   }
-  const addLine = (line: Point[], width: number) => {
+  const addLine = function* (line: Point[], width: number): InSteps<void> {
     for (let i = 1; i < line.length; i++) {
       const [a, b] = [line[i - 1], line[i]]
       if (a[0] > 712 || b[0] > 712 || !inside(a, campus.boundary) || !inside(b, campus.boundary) || !clear(a[0], a[1], b[0], b[1])) continue
@@ -73,9 +74,10 @@ export function walkways({ campus, solid }: Site) {
         join(last, next, width)
         last = next
       }
+      yield
     }
   }
-  for (const road of campus.roads) if (WALKED.has(road.kind)) addLine(road.line, road.width)
+  for (const road of campus.roads) if (WALKED.has(road.kind)) yield* addLine(road.line, road.width)
   const mapped = nodes.length
 
   /** The nearest point of the network you could walk to in a straight line. */
@@ -100,11 +102,12 @@ export function walkways({ campus, solid }: Site) {
     const [dx, dz] = [Math.round(Math.cos((axis * Math.PI) / 2)), Math.round(Math.sin((axis * Math.PI) / 2))]
     extras.push([15.5, 21, 30].map((r): Point => [GARDEN[0] + dx * r, GARDEN[1] + dz * r]))
   }
-  for (const line of extras) addLine(line, 2.6)
+  for (const line of extras) yield* addLine(line, 2.6)
   for (const line of extras) for (const end of [line[0], line[line.length - 1]]) {
     const from = nodeAt(end)
     const to = reachable(end[0], end[1], 70, mapped, from)
     if (to >= 0) join(from, to, 2.6)
+    yield
   }
 
   const doors: Door[] = []
@@ -117,6 +120,7 @@ export function walkways({ campus, solid }: Site) {
     const [x, z] = [at[0] + fx * 1.6, at[1] + fz * 1.6]
     if (solid(x, z)) continue
     const node = reachable(x, z, 90)
+    yield
     if (node < 0) continue
     // The door becomes a point on the network of its own, so routes can start and end at it.
     const own = nodes.push({ x, z, to: [], wide: [] }) - 1
@@ -208,6 +212,8 @@ export function walkways({ campus, solid }: Site) {
     size: nodes.length,
   }
 }
+/** The same in one go. */
+export const walkways = (site: Site) => atOnce(findWalkways(site))
 export type Ways = ReturnType<typeof walkways>
 
 const here = { x: 0, z: 0, half: 0 }

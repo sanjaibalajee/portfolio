@@ -35,23 +35,34 @@ async function local(confess?: ChatMode, confessKey?: string): Promise<Send> {
 const file = '../../workers/ssn/index'
 type Front = { fetch: (req: Request, env: unknown, ctx: unknown) => Promise<Response> }
 type Thing = { fetch: (req: Request) => Promise<Response>; alarm: () => Promise<void> }
-async function worker(confess?: ChatMode, key?: string) {
+async function worker(confess?: ChatMode, key: string | undefined = SECRET, salt: string | undefined = 'salt') {
   // The worker reuses its last answer for a few seconds, and that one was another test's.
   ahead += 10_000
   const front = (await import(file)) as { default: Front; SsnConfessions: new (ctx: unknown, env: unknown) => Thing }
   const saved = new Map<string, unknown>()
-  const clock = { alarm: null as number | null }
+  const clock = { alarm: null as number | null, asked: 0, allows: true, before: async () => {} }
   const storage = {
     kv: { get: (name: string) => structuredClone(saved.get(name)), put: (name: string, value: unknown) => void saved.set(name, structuredClone(value)) },
     getAlarm: async () => clock.alarm,
     setAlarm: async (at: number) => void (clock.alarm = at),
   }
-  const env: Record<string, unknown> = { ALLOWED_ORIGINS: ORIGIN, SSN_CHAT: CHAT[confess ?? 'on'], SSN_CONFESS: confess, SSN_CONFESS_KEY: key, BOARD_READS: { limit: async () => ({ success: true }) } }
+  const env: Record<string, unknown> = { ALLOWED_ORIGINS: ORIGIN, SSN_CHAT: CHAT[confess ?? 'on'], SSN_CONFESS: confess, SSN_CONFESS_KEY: key, ADDRESS_SALT: salt, BOARD_READS: { limit: async () => ({ success: clock.allows }) } }
   let thing = new front.SsnConfessions({ storage }, env)
-  env.CONFESSIONS = { idFromName: () => '', get: () => ({ fetch: (url: string, init: RequestInit) => thing.fetch(new Request(url, init)) }) }
-  const send: Send = async (path, { method, body, headers, origin = ORIGIN } = {}) =>
-    read(await front.default.fetch(new Request(`https://live.example/confessions${path}`, { method, body, headers: { ...headers, Origin: origin, 'CF-Connecting-IP': '10.0.0.1' } }), env, { waitUntil() {} }))
-  return { send, saved, clock, restart: () => void (thing = new front.SsnConfessions({ storage }, env)), get thing() { return thing } }
+  env.CONFESSIONS = { idFromName: () => '', get: () => ({
+    fetch: async (url: string, init: RequestInit) => {
+      clock.asked++
+      const answer = await thing.fetch(new Request(url, init))
+      await clock.before()
+      return answer
+    },
+  }) }
+  let caching: string | null = null
+  const send: Send = async (path, { method, body, headers, origin = ORIGIN } = {}) => {
+    const response = await front.default.fetch(new Request(`https://live.example/confessions${path}`, { method, body, headers: { ...headers, Origin: origin, 'CF-Connecting-IP': '10.0.0.1' } }), env, { waitUntil() {} })
+    caching = response.headers.get('Cache-Control')
+    return read(response)
+  }
+  return { send, saved, clock, caching: () => caching, restart: () => void (thing = new front.SsnConfessions({ storage }, env)), get thing() { return thing } }
 }
 
 const post = (body: unknown) => ({ method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) })
@@ -78,6 +89,10 @@ async function conversation(send: Send) {
   if (id) {
     await say('same', `/${id}/same`, post({}))
     await say('report', `/${id}/report`, post({}))
+    await say('nothing hidden', '/hidden', { headers: { Authorization: `Bearer ${SECRET}` } })
+    await say('hidden, no secret', '/hidden')
+    await say('back up, no secret', `/${id}/restore`, post({}))
+    await say('back up, never hidden', `/${id}/restore`, { ...post({}), headers: { Authorization: `Bearer ${SECRET}` } })
     await say('no secret', `/${id}`, { method: 'DELETE' })
     await say('wrong secret', `/${id}`, { method: 'DELETE', headers: { Authorization: 'Bearer nonsense' } })
   }
@@ -104,12 +119,76 @@ for (const mode of ['on', 'phrases', 'off'] as const) test(`with the board set t
   if (mode !== 'off') assert.deepEqual([said['no secret'].status, said['wrong secret'].status, said['right secret'].status, said['read again'].body?.slips?.length], [403, 403, 200, 0])
 })
 
-test('left unset both take free text whatever the chat is set to, and nothing can be removed', async () => {
+test('left unset both take free text whatever the chat is set to, though the worker only with its two secrets', async () => {
   for (const each of [(await worker()).send, await local()]) {
     assert.equal((await each('', post(FREE))).status, 200)
     assert.equal(((await each('')).body as { mode: string }).mode, 'on')
-    assert.equal((await each('/all', { method: 'DELETE', headers: { Authorization: 'Bearer undefined' } })).status, 404)
+    for (const Authorization of ['Bearer undefined', 'Bearer ']) assert.ok([403, 404].includes((await each('/all', { method: 'DELETE', headers: { Authorization } })).status))
   }
+  assert.equal((await (await local())('/all', { method: 'DELETE', headers: { Authorization: 'Bearer undefined' } })).status, 404)
+})
+
+test('without either secret the worker takes ready-made halves only, and says why once and without the secret', async () => {
+  const [warn, said] = [console.warn, [] as string[]]
+  console.warn = (...words: unknown[]) => void said.push(words.join(' '))
+  try {
+    for (const [key, salt] of [['', 'salt'], ['too short', 'salt'], [SECRET, '']]) {
+      const { send, restart } = await worker('on', key, salt)
+      assert.equal(((await send('', post(FREE))).body as { why: string }).why, 'ready-made only')
+      restart()
+      assert.equal(((await send('')).body as { mode: string }).mode, 'phrases')
+      assert.equal((await send('', post(MADE))).status, 200)
+    }
+  } finally {
+    console.warn = warn
+  }
+  assert.equal(said.length, 1)
+  assert.match(said[0], /SSN_CONFESS_KEY/)
+  assert.doesNotMatch(said[0], /too short|a long enough secret/)
+})
+
+test('a crowd reading the board asks the object once, and nothing it says may be kept by a cache in front', async () => {
+  const made = await worker('on')
+  const answers = await Promise.all(Array.from({ length: 32 }, () => made.send('')))
+  assert.ok(answers.every(({ status, body }) => status === 200 && (body as { mode: string }).mode === 'on'))
+  assert.equal(made.clock.asked, 1)
+  assert.equal(made.caching(), 'no-store')
+})
+
+test('a slip that has been taken down never comes back out of the worker\'s memory', async () => {
+  const made = await worker('on')
+  const { slip } = (await made.send('', post(FREE))).body as { slip: { id: string } }
+  const slips = async () => {
+    const { status, body } = await made.send('')
+    return status === 200 ? (body as { slips: unknown[] }).slips.length : status
+  }
+  assert.equal(await slips(), 1)
+  // An answer from before, held up on the way while the owner takes the slip down.
+  ahead += 10_000
+  let arrive = () => {}
+  made.clock.before = () => new Promise(resolve => {
+    arrive = resolve
+    made.clock.before = async () => {}
+  })
+  const late = made.send('')
+  while (made.clock.asked < 3) await new Promise(resolve => setTimeout(resolve, 1))
+  assert.equal((await made.send(`/${slip.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${SECRET}` } })).status, 200)
+  assert.equal(await slips(), 0, 'whoever asks now does not wait for that one')
+  arrive()
+  await late
+  assert.equal(await slips(), 0, 'nor is it kept')
+
+  // Held for too long, and nobody to ask.
+  await made.send('', post({ ...FREE, text: 'i hid the chalk', who: [0, 0] }))
+  ahead += 200_000
+  await made.send('', post({ ...FREE, text: 'i hid the chalk' }))
+  assert.equal(await slips(), 1)
+  made.clock.allows = false
+  ahead += 35 * 86_400_000
+  assert.equal(await slips(), 429)
+  made.clock.allows = true
+  made.clock.before = async () => { throw new Error('gone') }
+  assert.equal(await slips(), 503)
 })
 
 test('only our own pages may ask, for this as for the rest', async () => {
@@ -125,7 +204,8 @@ test('the worker writes the board down, and comes back by itself to clear it', a
   await made.send('', post(FREE))
   assert.ok(made.clock.alarm)
   made.restart()
-  assert.equal(((await made.send('', post({ ...FREE, text: 'i hid the chalk' }))).body as { why: string }).why, 'soon')
+  assert.equal(((await made.send('', post(FREE))).body as { why: string }).why, 'up already')
+  assert.equal(made.clock.alarm % 3_600_000, 0, 'on the hour, so that it does not say when somebody wrote')
   assert.ok(!JSON.stringify([...made.saved]).includes('10.0.0.1'))
   ahead += 31 * 86_400_000
   made.clock.alarm = null

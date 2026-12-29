@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { atOnce, type InSteps } from './bit-by-bit'
 import { random } from './geo'
 import { GATE } from './places'
 import { Route } from './route'
@@ -492,7 +493,7 @@ const [SOUTHMOST, NORTHMOST] = [720, -510]
  * The two carriageways of the highway, nearest the college first, each in the direction it is driven.
  * The map has them in pieces, joined here by which one starts where another ends, by way of the roundabout if there is one.
  */
-function carriageways(campus: Campus): Point[][] {
+function* carriageways(campus: Campus): InSteps<Point[][]> {
   const gap = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
   const pieces = campus.roads.filter(road => road.kind === 'primary').map(road => road.line)
   const ends = (line: Point[]) => [line[0], line[line.length - 1]] as const
@@ -513,26 +514,36 @@ function carriageways(campus: Campus): Point[][] {
     const across = others.find(line => gap(ring[onRing(ends(line)[end])], ends(line)[end]) < 12)
     return across ? [across, end ? round(ends(across)[1], p) : round(p, ends(across)[0])] : null
   }
-  return open
-    .map(line => ({ line, away: nearestOn(line, GATE).away }))
-    .sort((a, b) => a.away - b.away).slice(0, 2)
-    .map(({ line }) => {
-      const next = beyond(ends(line)[1], 0, [line])
-      const last = beyond(ends(line)[0], 1, [line])
-      const whole = [...(last ? [...last[0], ...last[1]] : []), ...line, ...(next ? [...next[1], ...next[0]] : [])]
-      const kept = whole.filter(([, z]) => z > NORTHMOST && z < SOUTHMOST)
-      // Nobody turns into a roundabout on the spot.
-      return soften(evenly(kept.filter((p, i) => !i || gap(p, kept[i - 1]) > 0.5), 2), 6)
-    })
+  const made: Point[][] = []
+  for (const { line } of open.map(line => ({ line, away: nearestOn(line, GATE).away })).sort((a, b) => a.away - b.away).slice(0, 2)) {
+    yield
+    const next = beyond(ends(line)[1], 0, [line])
+    const last = beyond(ends(line)[0], 1, [line])
+    const whole = [...(last ? [...last[0], ...last[1]] : []), ...line, ...(next ? [...next[1], ...next[0]] : [])]
+    const kept = whole.filter(([, z]) => z > NORTHMOST && z < SOUTHMOST)
+    const even = evenly(kept.filter((p, i) => !i || gap(p, kept[i - 1]) > 0.5), 2)
+    yield
+    // Nobody turns into a roundabout on the spot.
+    made.push(soften(even, 6))
+  }
+  return made
 }
 
+/** The highway in one go. */
+export const createHighway = (stage: Stage, fleet: Pick<Fleet, 'show'>) => atOnce(startHighway(stage, fleet))
 export type Highway = ReturnType<typeof createHighway>
 
-export function createHighway(stage: Stage, fleet: Pick<Fleet, 'show'>) {
+/** The same, a little at a time. */
+export function* startHighway(stage: Stage, fleet: Pick<Fleet, 'show'>) {
   const { campus, tier } = stage
   const next = random(91)
   const room = tier === 'low' ? 34 : tier === 'mid' ? 72 : 110
-  const [north, south] = carriageways(campus).map(line => new Route(line))
+  const [first, second] = yield* carriageways(campus)
+  yield
+  const north = new Route(first)
+  yield
+  const south = new Route(second)
+  yield
   const mark = { s: 0, left: 0 }
   /** Buses and autos pull in a little way before the college road, on either side. */
   const stopFor = (route: Route) => {
@@ -540,6 +551,7 @@ export function createHighway(stage: Stage, fleet: Pick<Fleet, 'show'>) {
     return Math.max(20, mark.s - 60)
   }
   const sides = [north, south].map(route => new Side(route, stopFor(route), room, next))
+  yield
   /** Beyond this nobody can make out a vehicle, so it is not drawn and the road is thought about less often. */
   const sight = tier === 'low' ? 330 : tier === 'mid' ? 620 : 1100
   const middle = north.length / 2

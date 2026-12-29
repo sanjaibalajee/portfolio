@@ -6,11 +6,13 @@ import type { Sight } from './sight'
 import { useFrame, type Ticker } from './ticker'
 
 const SLOTS = 14
+/** As wide as somebody's name may get, in pixels. */
+const WIDEST = 170
 const LOOKS = { place: 'rgb(15 20 24/.78)', person: 'rgb(24 70 98/.8)', goal: '#ffcf4a' }
 
 /** How often the choice of what to show is made again, in milliseconds. Between times the ones chosen just follow their places. */
 const CHOOSE = 120
-/** How often the buttons are looked at again, to keep names from sliding under them. */
+/** How often the buttons are looked at again, to keep names from sliding under them. Sooner when one comes, goes or changes its size. */
 const MEASURE = 1000
 /** Goes on whatever holds the buttons along the top. */
 export const CORNER = { 'data-corner': '' }
@@ -44,11 +46,29 @@ export function Labels({ world, ticker }: { world: World; ticker: Ticker }) {
       size.current = { width: contentRect.width, height: contentRect.height }
     })
     watcher.observe(element)
-    return () => watcher.disconnect()
+    // A banner that has just come up mustn't have names over it while it is being noticed.
+    const again = new ResizeObserver(() => {
+      corners.current.at = 0
+    })
+    const inside = new MutationObserver(() => watchAll())
+    const holders = [...document.querySelectorAll('[data-corner]')]
+    const watchAll = () => {
+      corners.current.at = 0
+      again.disconnect()
+      for (const holder of holders) for (const each of holder.children) again.observe(each)
+    }
+    for (const holder of holders) inside.observe(holder, { childList: true })
+    watchAll()
+    return () => {
+      watcher.disconnect()
+      again.disconnect()
+      inside.disconnect()
+    }
   }, [])
 
   const across = (label: Label, half: number) => Math.max(half + 6, Math.min(size.current.width - half - 6, label.x * size.current.width))
-  const place = (i: number, x: number, y: number, fade: number) => {
+  /** `cut` takes it away at once, where fading out would leave it lying over a button. */
+  const place = (i: number, x: number, y: number, fade: number, cut = false) => {
     const slot = shown.current[i]
     const { style } = box.current!.children[i] as HTMLElement
     if (Math.abs(slot.x - x) + Math.abs(slot.y - y) > 0.4) {
@@ -58,6 +78,7 @@ export function Labels({ world, ticker }: { world: World; ticker: Ticker }) {
     }
     if (Math.abs(slot.fade - fade) > 0.04 || (!fade && slot.fade)) {
       slot.fade = fade
+      style.transitionDuration = cut ? '0s' : ''
       style.opacity = fade.toFixed(2)
     }
   }
@@ -85,7 +106,7 @@ export function Labels({ world, ticker }: { world: World; ticker: Ticker }) {
     for (const label of labels) {
       if (used === SLOTS) break
       if (label.kind === 'place' && sight.current?.hides(label.text, now)) continue
-      const half = label.text.length * 3.4 + 10
+      const half = Math.min(label.text.length * 3.4 + 10, label.kind === 'person' ? WIDEST / 2 : Infinity)
       const x = across(label, half)
       const y = label.kind === 'goal' ? below(x, label.y * size.current.height, half) : label.y * size.current.height
       let free = label.kind === 'goal' || !under(x, y, half)
@@ -103,12 +124,14 @@ export function Labels({ world, ticker }: { world: World; ticker: Ticker }) {
         element.style.background = LOOKS[label.kind]
         element.style.color = label.kind === 'goal' ? '#0f1418' : '#fff'
         element.style.fontWeight = label.kind === 'goal' ? '600' : '400'
+        element.style.maxWidth = label.kind === 'person' ? `${WIDEST}px` : ''
       }
       place(used++, x, y, fadeOf(label))
     }
     for (let i = used; i < SLOTS; i++) {
+      const { x, y, half } = shown.current[i]
       shown.current[i].text = ''
-      place(i, shown.current[i].x, shown.current[i].y, 0)
+      place(i, x, y, 0, !!under(x, y, half))
     }
   }
 
@@ -129,7 +152,10 @@ export function Labels({ world, ticker }: { world: World; ticker: Ticker }) {
       if (label) {
         const [x, y] = [across(label, slot.half), label.y * size.current.height]
         if (label.kind === 'goal') place(i, x, below(x, y, slot.half), 1)
-        else place(i, x, y, under(x, y, slot.half) ? 0 : fadeOf(label))
+        else {
+          const cut = !!under(x, y, slot.half)
+          place(i, x, y, cut ? 0 : fadeOf(label), cut)
+        }
       }
       else place(i, slot.x, slot.y, 0)
     })
@@ -138,7 +164,7 @@ export function Labels({ world, ticker }: { world: World; ticker: Ticker }) {
   return (
     <div ref={box} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
       {Array.from({ length: SLOTS }, (_, i) => (
-        <span key={i} className="absolute left-0 top-0 whitespace-nowrap rounded px-2 py-0.5 text-[11px] opacity-0 transition-opacity duration-300 will-change-transform motion-reduce:transition-none" />
+        <span key={i} className="absolute left-0 top-0 overflow-hidden text-ellipsis whitespace-nowrap rounded px-2 py-0.5 text-[11px] opacity-0 transition-opacity duration-300 will-change-transform motion-reduce:transition-none" />
       ))}
     </div>
   )

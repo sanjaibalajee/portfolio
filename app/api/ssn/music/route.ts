@@ -1,7 +1,16 @@
+import { unstable_cache } from 'next/cache'
+import { networkOf } from '@/lib/ssn-live/address'
 import { createSource, tidy } from './source'
 
-// One store for each server instance; the cache headers let the edge answer most visitors without reaching it at all.
-const source = createSource({ fetch, now: Date.now, off: () => process.env.SSN_MUSIC === 'off' })
+// Each running copy of the server has a store and an allowance of its own. What they find they share through Next's data
+// cache, and the cache headers let the edge answer for what it has already seen. Neither is certain to have it.
+const source = createSource({
+  fetch: (address, init) => fetch(address, { ...init, cache: 'no-store' }),
+  now: Date.now,
+  off: () => process.env.SSN_MUSIC === 'off',
+  // Next tells functions apart by how they are written, so reading and keeping must go through this same one.
+  share: (name, seconds, make) => unstable_cache(() => make(), ['ssn-music', name], { revalidate: seconds })(),
+})
 const DAY = 86400
 
 export async function GET(request: Request) {
@@ -11,7 +20,7 @@ export async function GET(request: Request) {
   if (address) {
     return new Response(null, { status: 308, headers: { location: pathname + address, 'cache-control': `public, max-age=${DAY}, s-maxage=${DAY}` } })
   }
-  const who = request.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'someone'
+  const who = networkOf(request.headers.get('x-forwarded-for')?.split(',')[0] ?? '')
   const { status, body, keep } = await source.answer(searchParams, who)
   return Response.json(body, {
     status,

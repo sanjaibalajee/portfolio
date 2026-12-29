@@ -4,7 +4,7 @@ import { AVATAR_CODES, packAvatar, randomAvatar, unpackAvatar } from '../../lib/
 import { COUNTDOWN, Games, KEEP_PLACE } from '../../lib/ssn-live/games'
 import { Jukebox, NOBODY, SONG_TURN } from '../../lib/ssn-live/jukebox'
 import { Lobby } from '../../lib/ssn-live/lobby'
-import { campusCode, CAMPUS_CODE, CHAT_PHRASES, COMMON_ROOM, isParty, MY_ROOM, readChatMode, REFUSED, SEATS, SHELF_SIZE } from '../../lib/ssn-live/protocol'
+import { campusCode, CAMPUS_CODE, CHAT_PHRASES, COMMON_ROOM, COMMON_SHELVES, isParty, MY_ROOM, readChatMode, REFUSED, SEATS, SHELF_SIZE, TAKEN } from '../../lib/ssn-live/protocol'
 import { ambientAt, QUEUE_MOST } from '../../lib/ssn-live/setlist'
 import {
   encodeGame, encodeNudge, encodePhrase, encodePlay, encodeProfile, encodeReport, encodeResult, encodeSay, encodeShelf, encodeSong, encodeState, PLAY_SIZE, readClient,
@@ -400,7 +400,7 @@ test('a chess board is only taken from those sitting at it, each in turn', () =>
 
   third.says(encodeShelf(SHELF.chess, packGame(freshGame(9))))
   assert.equal(shelf(SHELF.chess), undefined, 'not from someone standing about')
-  assert.deepEqual(third.all('shelf').map(({ who, bytes }) => [who, bytes.length]), [[REFUSED, 0]], 'who is told what is there')
+  assert.deepEqual(third.all('shelf').slice(COMMON_SHELVES).map(({ who, bytes }) => [who, bytes.length]), [[REFUSED, 0]], 'who is told what is there')
   // With a regular opposite, white moves for both.
   let game = freshGame(1)
   for (let i = 0; i < 3; i++) put(white, (game = next(game)))
@@ -497,11 +497,14 @@ test('the shelf: the common room\'s stays in the common room, and nobody can flo
   for (const person of [a, b]) person.says(profile({ where: COMMON_ROOM }))
   a.says(note(4, 1, 2))
   a.says(note(9, 7))
-  assert.deepEqual([shelved(a), shelved(b), shelved(outside)], [[], [[4, a.id, 1, 2], [9, a.id, 7]], [[9, a.id, 7]]])
+  const empty = Array.from({ length: COMMON_SHELVES }, (_, key) => [key, 0])
+  assert.deepEqual([shelved(a), shelved(b), shelved(outside)], [
+    [[4, REFUSED], ...empty, [4, TAKEN, 1, 2]], [...empty, [4, a.id, 1, 2], [9, a.id, 7]], [[9, a.id, 7]],
+  ], 'every write in the common room is answered, and only there are the empty ones told')
   const late = join()
   assert.deepEqual(shelved(late), [[9, 0, 7]])
   late.says(profile({ where: COMMON_ROOM }))
-  assert.deepEqual(shelved(late), [[9, 0, 7], [4, 0, 1, 2]])
+  assert.deepEqual(shelved(late), [[9, 0, 7], ...empty.slice(0, 4), [4, 0, 1, 2]])
   b.says(note(4))
   assert.deepEqual(Object.keys(room.memory().shelf), ['9'])
   assert.equal(readClient(encodeShelf(16, new Uint8Array(1))), null)

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Vec } from './ball'
+import type { InSteps } from './bit-by-bit'
 import { HOOP, type Field } from './fields'
 import { GOAL } from './football'
 import { bounds, random } from './geo'
@@ -112,10 +113,12 @@ const CLAY = '#b58c6b'
 const RED = '#8d553c'
 
 /** The strip in the middle: rolled clay, bare run-ups, trodden grass beside it, and the creases. */
-export function cricketTurf(parent: THREE.Object3D, light: boolean) {
+export function* cricketTurf(parent: THREE.Object3D, light: boolean): InSteps<void> {
   const work = turfWork(light)
   work.strip(EARTH, 0, 0, 5.2, 33, 1.3, 0.3)
+  yield
   work.strip(CLAY, 0, 0, 3.05, 22.6, 0.35)
+  yield
   for (const end of [-1, 1]) {
     work.patch(RED, 0.4 * end, end * 14.5, 1.9, 4.2, 0.12)
     // Where every batter has scraped his guard.
@@ -123,17 +126,19 @@ export function cricketTurf(parent: THREE.Object3D, light: boolean) {
     work.line(0, end * 10.06, 2.64, 0.05)
     work.line(0, end * 8.84, 3.66, 0.05)
     for (const side of [-1, 1]) work.line(side * 1.32, end * 10, 0.05, 2.4)
+    yield
   }
-  return work.build(parent)
+  work.build(parent)
 }
 
 /** Sight screens behind each bowler and white boards along the rope, where the aerial has them. */
-export function cricketFixtures({ ring }: Field, kit: Kit) {
+export function* cricketFixtures({ ring }: Field, kit: Kit): InSteps<void> {
   const { z0, z1 } = bounds(ring)
   for (const [x, z, facing] of [[-1.8, z0 + 0.5, 1], [-0.8, z1 + 3.5, -1]]) {
     kit.box('#e8e9e4', x, 0.7, z, 7.6, 4.6, 0.1)
     kit.box('#7fa2bd', x, 0.7, z - facing * 0.08, 7.6, 4.6, 0.04)
     for (const side of [-3.2, -1.1, 1.1, 3.2]) {
+      yield
       kit.bar('#5b6a74', v(x + side, 0.3, z - facing * 0.18), v(x + side, 5.3, z - facing * 0.18), 0.05, 6)
       kit.bar('#5b6a74', v(x + side, 4.2, z - facing * 0.18), v(x + side, 0.25, z - facing * 1.9), 0.045, 6)
       for (const deep of [0.25, -1.85]) kit.bar('#26282a', v(x + side - 0.06, 0.22, z + facing * deep), v(x + side + 0.06, 0.22, z + facing * deep), 0.22, 10)
@@ -141,10 +146,11 @@ export function cricketFixtures({ ring }: Field, kit: Kit) {
     for (const y of [0.9, 2.9, 5]) kit.bar('#5b6a74', v(x - 3.7, y, z - facing * 0.16), v(x + 3.7, y, z - facing * 0.16), 0.04, 6)
   }
   const angle = ([x, z]: Point) => (Math.atan2(z, x) * 180) / Math.PI
-  ring.forEach((from, i) => {
+  for (const [i, from] of ring.entries()) {
     const to = ring[(i + 1) % ring.length]
     const at = angle([(from[0] + to[0]) / 2, (from[1] + to[1]) / 2])
-    if (!([[-38, -4], [-143, -116], [-176, -150]] as const).some(([low, high]) => at > low && at < high)) return
+    if (!([[-38, -4], [-143, -116], [-176, -150]] as const).some(([low, high]) => at > low && at < high)) continue
+    yield
     const [dx, dz] = [to[0] - from[0], to[1] - from[1]]
     const length = Math.hypot(dx, dz)
     const boards = Math.max(1, Math.round(length / 3))
@@ -152,13 +158,13 @@ export function cricketFixtures({ ring }: Field, kit: Kit) {
       const k = (b + 0.5) / boards
       kit.box('#e9e7de', (from[0] + dx * k) * 0.985, 0.08, (from[1] + dz * k) * 0.985, length / boards - 0.12, 0.85, 0.07, -Math.atan2(dz, dx))
     }
-  })
+  }
 }
 
 const LANES = 3
 
 /** The practice nets: three lanes in one cage. */
-export function netFixtures({ across, along }: Field, parent: THREE.Object3D, light: boolean) {
+export function* netFixtures({ across, along }: Field, parent: THREE.Object3D, light: boolean): InSteps<void> {
   const kit = assembly()
   const high = 3.6
   const [wide, long] = [(across * 2) / LANES, along * 2]
@@ -173,6 +179,7 @@ export function netFixtures({ across, along }: Field, parent: THREE.Object3D, li
   for (const deep of [near, z, far]) kit.bar('#2f5a43', v(left, high, deep), v(left + LANES * wide, high, deep), 0.03, 6)
   sheets.push(sheet(v(left, high, near), v(LANES * wide, 0, 0), v(0, 0, long), 1, 1), sheet(v(left, high, far), v(LANES * wide, 0, 0), v(0, -high, 0), 1, 1))
   parent.add(new THREE.Mesh(mergeGeometries(sheets), netMaterial('rgba(52,96,72,.95)', '#0a140e')))
+  yield
 
   const lanesWorn = turfWork(light)
   for (let i = 0; i < LANES; i++) {
@@ -180,13 +187,15 @@ export function netFixtures({ across, along }: Field, parent: THREE.Object3D, li
     lanesWorn.line(left + (i + 0.5) * wide, z, 2.4, long - 1, '#a39a8b')
     lanesWorn.line(left + (i + 0.5) * wide, far - 2.6, 2.4, 0.05)
     for (const side of [-0.12, 0, 0.12]) kit.box('#dcc79c', left + (i + 0.5) * wide + side, 0, far - 1.4, 0.04, 0.72, 0.04)
+    yield
   }
   kit.build(parent)
+  yield
   lanesWorn.build(parent)
 }
 
 /** Goal frames, corner flags, and the mud where everybody stands. */
-export function footballFixtures({ across, along }: Field, kit: Kit, parent: THREE.Object3D, light: boolean) {
+export function* footballFixtures({ across, along }: Field, kit: Kit, parent: THREE.Object3D, light: boolean): InSteps<void> {
   const work = turfWork(light)
   const next = random(17)
   const { half, height, depth, post } = GOAL
@@ -200,9 +209,11 @@ export function footballFixtures({ across, along }: Field, kit: Kit, parent: THR
       kit.bar('#8b9094', v(x, height, line), v(x, height, line + side * depth), 0.02, 6)
       kit.bar('#8b9094', v(x, 0, line + side * depth), v(x, height, line + side * depth), 0.025, 6)
     }
+    yield
     kit.bar('#efeee8', v(-half - post, top, line), v(half + post, top, line), post, 12)
     kit.bar('#8b9094', v(-half, 0.04, line + side * depth), v(half, 0.04, line + side * depth), 0.025, 6)
     kit.bar('#8b9094', v(-half, height, line + side * depth), v(half, height, line + side * depth), 0.02, 6)
+    yield
     work.patch(EARTH, 0, line - side * 2.2, 4.6, 3.4, 0.05)
     work.patch(RED, 0, line - side * 1, 2.2, 1.3, 0)
     work.patch(EARTH, 0, line - side * 11, 1.15, 1.15)
@@ -215,6 +226,7 @@ export function footballFixtures({ across, along }: Field, kit: Kit, parent: THR
   work.patch(EARTH, 0, 0, 3.6, 3, 0.25)
   for (let i = 0; i < (light ? 8 : 9); i++) {
     work.patch(EARTH, (next() - 0.5) * across * 1.7, (next() - 0.5) * along * 1.6, 1.5 + next() * 2.6, 1.5 + next() * 3.6, 0.42)
+    yield
   }
   work.build(parent)
 }
@@ -266,7 +278,7 @@ export function createLamp(scene: THREE.Scene) {
 }
 
 /** Floodlights: slim masts with a glow at the top of each, and brighter grass beneath. */
-export function createFloodlights(masts: Point[], height: number, reach: number, field: Field, kit: Kit, lamp: Lamp, light: boolean, parent: THREE.Object3D) {
+export function* createFloodlights(masts: Point[], height: number, reach: number, field: Field, kit: Kit, lamp: Lamp, light: boolean, parent: THREE.Object3D) {
   const lamps = assembly()
   for (const [x, z] of masts) {
     const size = Math.hypot(x, z)
@@ -280,6 +292,7 @@ export function createFloodlights(masts: Point[], height: number, reach: number,
       kit.box('#d9dad4', x + inX * 0.1, y + 0.04, z + inZ * 0.1, 2.2, 0.26, 0.03, yaw)
       lamps.box('#ffffff', x + inX * 0.13, y + 0.04, z + inZ * 0.13, 2.2, 0.26, 0.03, yaw)
     }
+    yield
   }
   const lit = new THREE.Mesh(mergeGeometries(lamps.parts), new THREE.MeshBasicMaterial())
   const halo = new THREE.Points(

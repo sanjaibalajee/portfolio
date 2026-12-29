@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { herd, posed } from './animals-shapes'
+import type { InSteps } from './bit-by-bit'
 import { random } from './geo'
 import { shared } from './materials'
 import { ball, GLSL_TURNS, join, lay, stack, sweep, tag, type Hoop } from './people-mesh'
@@ -92,7 +93,7 @@ const MYNA_SPOTS: [number, number][][] = [[[-170, 142], [-150, 120]], [[-60, -52
 const WINGS = ['#e8c531', '#f2efe6', '#e07b2a', '#7fa8d8', '#d94f3a', '#f0d860']
 
 /** Crows, mynas and egrets that scatter when you walk up, the egrets going home at dusk, and butterflies over the garden. */
-export function createFliers(stage: Stage) {
+export function* startFliers(stage: Stage) {
   const light = stage.tier === 'low'
   const next = random(431)
   const dummy = new THREE.Object3D()
@@ -108,7 +109,7 @@ export function createFliers(stage: Stage) {
 
   const bird = (): Bird => ({ x: 0, y: 0, z: 0, yaw: next() * TAU, toX: 0, toZ: 0, offX: (next() - 0.5) * 5, offZ: (next() - 0.5) * 5, fly: 0, flap: next() * TAU, wait: next() * 4, peckAt: next() * 9, speed: 0, high: 8 + next() * 7 })
   const flocks: Flock[] = []
-  const gather = (spots: [number, number][][], which: number, most: number) => {
+  const gather = function* (spots: [number, number][][], which: number, most: number): InSteps<void> {
     for (const pair of spots.slice(0, most)) {
       const flock: Flock = { which, spots: pair.map(open), at: 0, birds: [], flying: false, shy: which === 1 ? 10 : which === 2 ? 5 : 6.5, calm: 0 }
       const size = which === 1 ? 2 + Math.floor(next() * 2) : which === 2 ? 2 + Math.floor(next() * 3) : 3 + Math.floor(next() * 3)
@@ -120,15 +121,17 @@ export function createFliers(stage: Stage) {
         flock.birds.push(one)
       }
       flocks.push(flock)
+      yield
     }
   }
-  gather(CROW_SPOTS, 0, light ? 2 : 5)
-  gather(EGRET_SPOTS, 1, light ? 1 : 4)
-  gather(MYNA_SPOTS, 2, light ? 2 : 4)
+  yield* gather(CROW_SPOTS, 0, light ? 2 : 5)
+  yield* gather(EGRET_SPOTS, 1, light ? 1 : 4)
+  yield* gather(MYNA_SPOTS, 2, light ? 2 : 4)
   const grounded = flocks.reduce((sum, flock) => sum + flock.birds.length, 0)
   const homing = light ? 9 : 23
   const birds = herd(stage.scene, 'animals-birds', birdShape(), posed(BIRD, 'bird', BIRD_TINT), grounded + homing, false)
   const [flight] = birds.sets
+  yield
 
   const flutterers = light ? 6 : 16
   const butterflies = herd(stage.scene, 'animals-butterflies', butterflyShape(), posed(FLUTTER, 'butterfly', '', THREE.DoubleSide), flutterers, false)
