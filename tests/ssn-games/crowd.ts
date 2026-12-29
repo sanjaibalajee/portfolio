@@ -1,4 +1,5 @@
 /** A campus of simulated people, each with their own page: their own session, their own late view of everyone else. */
+import { further } from "../../lib/ssn-world/games-prix";
 import { EDGE, newBot, pullIn, think, type Bot } from "../../lib/ssn-world/games-bots";
 import { SHELF_SIZE } from "../../lib/ssn-live/protocol";
 import { startOf, Session, type Link } from "../../lib/ssn-world/games-session";
@@ -118,8 +119,9 @@ export class Page {
 
   /** Where the others think this person is. */
   seen(): Body {
-    const late = this.trail.find(({ at }) => at >= this.campus.now - LATE);
-    return late?.body ?? this.body;
+    const late = this.trail.find(({ at }) => at >= this.campus.now - LATE)?.body ?? this.body;
+    // Riders in the scooter race are put where they will have got to by now.
+    return this.session.round?.game === "prix" ? { ...late, ...further(late, LATE / 1000) } : late;
   }
 
   step(delta: number) {

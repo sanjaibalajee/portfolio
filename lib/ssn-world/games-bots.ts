@@ -18,8 +18,8 @@ export type Way = (goal: Point, x: number, z: number) => Point | null
 export type Ways = Pick<Wayfinder, 'ready' | 'fork'>
 
 const AHEAD = 5
-/** How much slower the bots ride than somebody on their own flat out. Tuned over a few hundred races: a clean ride mostly wins, an ordinary one about one time in three. */
-const EASY = 1.2
+/** How much slower the bots ride than somebody on their own flat out. Tuned over a few hundred races: a clean ride wins about six times in ten, one that weaves about and lets go of the throttle about one in seven. */
+const EASY = 1.15
 /** One look at the whole map for each new goal, and next to nothing after that. The answer is only good until the next question. */
 export function createWay(find: () => Ways | undefined, blocked: Blocked): Way {
   const line = new Float32Array(AHEAD * 2)

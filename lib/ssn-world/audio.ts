@@ -1,3 +1,4 @@
+import { quietAway } from './sound-away'
 import * as THREE from 'three'
 import { indoors } from './interior-room'
 import { landOf } from './land-data'
@@ -88,7 +89,9 @@ export function createAudio(stage: Stage): AudioSystem {
   const settle = () => {
     window.clearTimeout(sleep)
     if (!context || !sound) return
-    if (!on || document.hidden) {
+    // Nothing moves while nobody is looking, so neither does whatever they were riding.
+    if (document.hidden) for (const ride of ['buggy', 'cycle']) sound.set(ride, 0)
+    if (!on || quietAway()) {
       heard = false
       sound.fall()
       sleep = window.setTimeout(() => void context?.suspend(), 400)

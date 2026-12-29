@@ -386,7 +386,7 @@ const TWO_LAPS: Course = { flags: PRIX, fastest: QUICKEST, over: (x, z) => along
 const prix: Rules = {
   title: 'clock tower prix', where: 'the main road, below the clock tower', seconds: 200, bots: 5, held: true,
   blurb: 'scooters, two laps. last one home buys the chai',
-  brief: { rest: 'two laps round the clock tower', tip: 'tuck in behind somebody to go faster. brake for the hairpins' },
+  brief: { rest: 'two laps round the clock tower', tip: 'follow the arrows, and red means slow. tuck in behind somebody to go faster' },
   begin() {},
   ...betweenFlags(TWO_LAPS),
   card(round) {

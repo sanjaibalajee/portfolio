@@ -1,5 +1,5 @@
 import { FLAG, has, type Round, type Row } from './games-round'
-import { clockTime, covered, LAPS, PRIX, ROUND_FLAGS } from './games-prix'
+import { along, clockTime, covered, hairpinAt, LAPS, PRIX, ROUND_FLAGS } from './games-prix'
 import { carrierOf, COURSE, homeFirst, onHold, playing, PROPS, RULES, timetable, type Land } from './games-rules'
 import type { Point } from './types'
 
@@ -52,8 +52,10 @@ export function sayWhat({ round, row, land, together, nameOf, placeOf, feet, tow
       }
       const mine = into(row)
       const place = 1 + people.filter(each => each !== row && into(each) > mine).length
+      const me = placeOf(row.name)
+      const pin = me && hairpinAt(along(me.x, me.z))
       // Much the same length either way, or the whole bar would jump each time.
-      return only(`lap ${1 + Math.floor(row.a / ROUND_FLAGS.length)}/${LAPS}${people.length > 1 ? `, ${th(place)}${tow ? ' · tucked in' : ` of ${people.length}`}` : ''}`, PRIX[row.a] ?? null)
+      return only(`lap ${1 + Math.floor(row.a / ROUND_FLAGS.length)}/${LAPS}${pin ? ` · sharp ${pin}` : people.length > 1 ? `, ${th(place)}${tow ? ' · tucked in' : ` of ${people.length}`}` : ''}`, PRIX[row.a] ?? null)
     }
     case 'panic': {
       if (round.b) {

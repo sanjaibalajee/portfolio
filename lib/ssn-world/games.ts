@@ -11,7 +11,7 @@ import { Feet } from './games-feet'
 import { createGhost } from './games-ghost'
 import { createLink } from './games-link'
 import { createLook, NEEDS } from './games-look'
-import { beside, PACE, PRIX, ROUND_FLAGS, tucked } from './games-prix'
+import { along, beside, further, guide, PACE, PRIX, ROUND_FLAGS, tucked } from './games-prix'
 import { FLAG, has, isBot, LASTS, type GameId, type Round } from './games-round'
 import {
   ACCUSE, beatAt, CARRY, cardOf, carrierOf, decoys, HIDING, legLeft, legLimit, onHold, playing, POINT, PROPS, routineOf, RULES, secondsIn, SIT, START, tempoOf, timetable, type Beat, type Body, type Land,
@@ -297,7 +297,10 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
   function release() {
     if (riding && player.riding === riding) walker?.alight()
     riding = null
-    if (walker) walker.racing = 0
+    if (walker) {
+      walker.racing = 0
+      walker.guide = null
+    }
     if (slowed) player.pace = 1
     slowed = false
     unwatch()
@@ -349,7 +352,10 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
       const { at, look } = startOf(round, round.rows.indexOf(row), land)
       return mount(kind, at, look)
     }
-    if (round.game === 'prix') walker.racing = has(row, FLAG.done) ? 0 : draught(round)
+    if (round.game === 'prix') {
+      walker.racing = has(row, FLAG.done) ? 0 : draught(round)
+      walker.guide = guide
+    }
     if (player.riding !== kind && !has(row, FLAG.done)) {
       remount.text = `back on the ${kind}`
       stage.offer(remount)
@@ -367,6 +373,24 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
   }
 
   // How everyone looks to the rules
+
+  /** How far on we have moved each rider from where they were last seen. It changes smoothly, whatever the line does. */
+  const moved = new Map<number, { x: number; z: number; yaw: number }>()
+  /** Half a second at racing speed is seven metres, and everybody would think they were in front. So show riders where they are by now. */
+  stage.foresee = (remote, old, delta) => {
+    const { round } = session
+    if (round?.game !== 'prix' || round.phase === 'gather' || remote.riding !== 'scooter' || !round.rows.some(row => row.name === remote.id - 1)) return void moved.delete(remote.id)
+    const { position: { x, z }, yaw, speed } = remote
+    const there = further({ x, z, yaw, speed }, old)
+    let by = moved.get(remote.id)
+    if (!by) moved.set(remote.id, by = { x: 0, z: 0, yaw: 0 })
+    const ease = 1 - Math.exp(-delta * 9)
+    by.x += (there.x - x - by.x) * ease
+    by.z += (there.z - z - by.z) * ease
+    by.yaw += (there.yaw - yaw - by.yaw) * ease
+    remote.position.set(x + by.x, height(x + by.x, z + by.z), z + by.z)
+    remote.yaw = yaw + by.yaw
+  }
 
   const bodies = new Map<number, Body>()
   const bodyOf = (name: number, { x, z }: THREE.Vector3, from: { yaw: number; speed: number; emote: number; emoteAt: number }) => {
@@ -725,6 +749,9 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
     else if (round) join(round)
   }
 
+  /** In the scooter race the arrow follows the road, or it would point across the grass at every bend. */
+  const roadOn = (round: Round): Point | null => (round.game === 'prix' && round.phase === 'play' ? beside(along(player.position.x, player.position.z) + 22, 0) : null)
+
   const lookForPath = ({ game, phase, seed, a, b }: Round, holding: boolean) => {
     const { x, z } = player.position
     const to = phase !== 'play' ? null : game === 'panic' && !b ? land.rooms[timetable(seed, land)[a]].at : game === 'monkey' && holding ? land.feast : null
@@ -791,7 +818,7 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
       const of = round.phase === 'gather' ? (link.together && link.others() ? LASTS.gather / 1000 : 1.2) : !play ? LASTS.ready / 1000 : has15 ? HIDING : round.game === 'dance' ? (106 / tempoOf(round)) * 60 : seconds
       const leg = play && round.game === 'panic' ? legLeft(round, land, now) : null
       return {
-        game: round.game, title, phase: round.phase, get line() { return words().line }, get target() { return words().target && (lead ?? words().target) }, people: playing(round).length,
+        game: round.game, title, phase: round.phase, get line() { return words().line }, get target() { return words().target && (roadOn(round) ?? lead ?? words().target) }, people: playing(round).length,
         held, left: held ? 0 : Math.max(0, leg === null ? of - inside : round.b ? 0 : leg), of: leg === null ? of : legLimit(round, land),
         mine: session.refereeing, covered: has15 && has(row, FLAG.it) ? Math.max(0, HIDING - inside) : 0,
         guise: round.game === 'hide' && play && !has(row, FLAG.it) && !has(row, FLAG.done) ? row.a : null,
@@ -848,6 +875,7 @@ export function createGames(stage: Stage, live: () => Social | null, options: Ga
       goHome()
       session.dispose()
       for (const id of remotes.keys()) if (isBot(id)) remotes.delete(id)
+      delete stage.foresee
       connection.dispose()
       beat.dispose()
       scene.dispose()

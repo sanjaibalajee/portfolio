@@ -114,6 +114,8 @@ export type Stage = {
   bus: Bus
   /** Other visitors, kept up to date by the live connection. */
   remotes: Map<number, Remote>
+  /** Others are shown as they were a moment ago, `old` seconds. Somebody who knows where they are going may put them where they are by now. */
+  foresee?: (remote: Remote, old: number, delta: number) => void
   /** Tags shown this frame. Cleared before each update; push to it every frame you want it shown. */
   tags: Tag[]
   /** Offer something to do with the E key or the action button. The nearest offer wins each frame. */

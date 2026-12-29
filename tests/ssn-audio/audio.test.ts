@@ -158,6 +158,23 @@ test('it comes in from silence, and rests while the page is hidden', () => {
   assert.equal(context.state, 'suspended', 'muted stays muted')
 })
 
+test('on a computer it goes on while you look at another screen, without whatever you were riding', () => {
+  Object.assign(globalThis, { matchMedia: () => ({ matches: true }) })
+  try {
+    const { context, audio } = listen(openStage(), 1)
+    const master = context.gains[1].gain
+    page.hide(true)
+    assert.equal(master.value, 1)
+    assert.equal(context.state, 'running')
+    page.hide(false)
+    assert.equal(context.state, 'running')
+    audio.setOn(false)
+    assert.equal(context.state, 'suspended', 'mute is still mute')
+  } finally {
+    Reflect.deleteProperty(globalThis, 'matchMedia')
+  }
+})
+
 test('sound asked for before it was ready comes on by itself', () => {
   wish.on = true
   const audio = createAudio(openStage())

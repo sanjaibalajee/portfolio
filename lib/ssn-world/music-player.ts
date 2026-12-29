@@ -1,3 +1,4 @@
+import { quietAway } from './sound-away'
 import { breathe, fadeAt, positionAt, steer, type Steer } from './music-clock'
 import type { Track } from './music-track'
 
@@ -229,12 +230,12 @@ export function createPlayer(onChange: () => void): Player {
       const song = wanted && loaded === wanted.track.id ? wanted : null
       const length = song ? Math.min(song.seconds, Number.isFinite(audio.duration) && audio.duration > 1 ? audio.duration : song.seconds) : 0
       const want = song ? positionAt(now, song.startedAt) : -1
-      const due = !!song && want >= 0 && want < length && !document.hidden && state !== 'failed' && state !== 'blocked'
+      const due = !!song && want >= 0 && want < length && !quietAway() && state !== 'failed' && state !== 'blocked'
       if (!due) {
         loud(0, side, cut)
         // Down first, and only then stopped, or it would click.
         if (risen) risen = 0
-        else if (!audio.paused && (document.hidden || !song || want >= length + 0.3)) audio.pause()
+        else if (!audio.paused && (quietAway() || !song || want >= length + 0.3)) audio.pause()
         measure(delta, false)
         return
       }

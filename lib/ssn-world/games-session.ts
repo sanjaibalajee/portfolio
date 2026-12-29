@@ -580,7 +580,6 @@ export class Session {
     const { me } = this
     const own = eyes(me)
     const fair = own && this.link.together && !this.bots.size ? this.earlier(own, now) : own
-    const see: Eyes = name => (isBot(name) ? this.bots.get(name) ?? null : name === me ? fair : eyes(name))
     for (const table of this.tables) {
       const { round } = table
       if (!round) continue
@@ -609,7 +608,10 @@ export class Session {
       this.passOver(table, round, now)
       // Whoever has the job after me gets their full time to say something.
       if (this.referee(round) === this.me) table.heardAt = now
-      if (this.referee(round) === this.me && this.sure) this.keepScore(table, delta, see, now)
+      if (this.referee(round) !== me || !this.sure) continue
+      // In the scooter race everybody else is already shown where they are by now, so the referee is too.
+      const mine = round.game === 'prix' ? own : fair
+      this.keepScore(table, delta, name => (isBot(name) ? this.bots.get(name) ?? null : name === me ? mine : eyes(name)), now)
     }
   }
 

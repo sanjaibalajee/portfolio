@@ -112,6 +112,8 @@ export class Walker implements Player {
   pace = 1
   /** How fast a ride goes flat out while a race has a say in it, or 0 for as fast as it likes. Nobody has to hold the run key down for a whole race. */
   racing = 0
+  /** In a race, which way the road goes and how fast it can be taken from here. The rider's own push goes in with it. */
+  guide: ((from: { x: number; z: number; yaw: number; speed: number }, push: number) => { steer: number; most: number } | null) | null = null
   seated = false
   /** The push being given, whoever gives it: x is sideways, y is forwards, each -1 to 1. A length of 1 runs. */
   readonly stick = { x: 0, y: 0 }
@@ -861,7 +863,11 @@ export class Walker implements Player {
     const { position, solids } = this
     // A thumb goes round in a circle, so leaning into a bend would let go of the throttle. With keys it doesn't, and a race should be the same race for both.
     if (this.racing && y > 0.05) y = Math.min(1, (y * Math.hypot(x, y)) / Math.max(Math.abs(x), y))
-    const top = this.racing || (running ? ride.top : ride.cruise)
+    // Off the throttle the handlebars are all theirs, to turn round or to get out of somewhere.
+    const led = this.racing && (y > 0.05 || !x) ? this.guide?.({ x: position.x, z: position.z, yaw: this.yaw, speed: Math.max(0, this.drive) }, x) ?? null : null
+    const top = Math.min(led?.most ?? Infinity, this.racing || (running ? ride.top : ride.cruise))
+    // It lets go of the throttle and touches the brake in time for a bend.
+    if (led && this.drive > top) this.drive = Math.max(top, this.drive - ride.brake * delta)
     this.braking = false
     if (y > 0.05) {
       if (this.drive < 0) this.drive = Math.min(0, this.drive + ride.brake * delta)
@@ -877,8 +883,8 @@ export class Walker implements Player {
 
     // Steer with the keys or stick. With no steering, going forward follows where you look.
     this.rested += delta
-    const following = !x && y > 0.05 && Math.abs(this.glance) > 0.01
-    const wish = x ? -x : following ? clamp(this.glance * 2.2, -1, 1) : 0
+    const following = !led && !x && y > 0.05 && Math.abs(this.glance) > 0.01
+    const wish = led ? led.steer : x ? -x : following ? clamp(this.glance * 2.2, -1, 1) : 0
     const limit = Math.min(ride.turn, Math.atan((ride.base * ride.grip) / Math.max(1, this.drive * this.drive)))
     this.steer = near(this.steer, wish * limit, ride.quick, delta)
     let spin = (this.drive * Math.tan(this.steer)) / ride.base
