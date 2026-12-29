@@ -218,6 +218,11 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
   /** What to do on landing: start a semester, or find whoever sent the link. */
   const wants = useRef<'class' | 'friend' | null>(null)
   const goingTo = useRef('')
+  /** Sent here by somebody, and not on the way back from a rebuild. */
+  const byFriend = () => {
+    const { code, by } = invitedTo()
+    return !!code && !!by && !resume.current
+  }
   /** Counts the places asked for, so that one still being fetched can tell it is no longer wanted. */
   const choice = useRef(0)
   const lineId = useRef(0)
@@ -358,7 +363,7 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
       const tier = pickTier(quality, probeGraphics)
       if (!tier) return setState('none')
       const { code, by } = invitedTo()
-      setFriends(!!code && !!by && !resume.current)
+      setFriends(byFriend())
       setStep(STEPS.map)
       const parts = import('@/lib/ssn-world')
       parts.catch(() => {})
@@ -537,7 +542,8 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
   }
   const enter = (id: StartId) => {
     saveStart(id)
-    wants.current = friends && id === 'tower' ? 'friend' : null
+    // Somebody quick is on their way in before we have looked at the link.
+    wants.current = (friends || (!world && byFriend())) && id === 'tower' ? 'friend' : null
     if (!sound && savedSound()) {
       setSoundOn(true)
       if (world) void setSound(world, true)
