@@ -68,6 +68,7 @@ export const education = {
   school: 'Sri Sivasubramaniya Nadar College of Engineering',
   period: '2021-2025',
   degree: 'Bachelors in Computer Science and Engineering',
+  campus: { label: 'walk round the campus', href: '/ssn' },
 }
 
 export const skills = ['TypeScript', 'Go', 'Java', 'Python', 'C', 'SwiftUI']

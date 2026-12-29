@@ -2,9 +2,9 @@ export const siteUrl = new URL('https://www.sanjaibalajee.com')
 export const siteName = 'sanjai balajee'
 export const siteDescription = 'backends, ios apps and agents. notes from sanjai balajee.'
 
-export function pageMetadata(path: string, title: string, description: string) {
+export function pageMetadata(path: string, title: string, description: string, image = { url: '/og/home', width: 1200, height: 630, alt: siteName }) {
   const url = new URL(path, siteUrl).href
-  const images = [{ url: '/og/home', width: 1200, height: 630, alt: siteName }]
+  const images = [image]
   return {
     title: `${title} | ${siteName}`, description,
     alternates: { canonical: url, types: { 'application/rss+xml': '/feed.xml' } },
@@ -25,6 +25,7 @@ export const navPages: readonly { href: string; label: string; sections?: readon
   { href: '/', label: 'home' },
   { href: '/blog', label: 'blog' },
   { href: '/skills', label: 'skills' },
+  { href: '/ssn', label: 'campus' },
   { href: '/music', label: 'music' },
   { href: '/guestbook', label: 'guestbook' },
   { href: '/resources', label: 'resources', sections: ['/party', '/switch'] },
