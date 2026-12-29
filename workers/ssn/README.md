@@ -64,7 +64,7 @@ Deploy the worker together with the site. The site and the worker must share the
 
 - `SSN_VOICE` set to `on`, and the two TURN secrets, turn it on for every campus, public ones too. Anything else turns it off at the next deploy.
 - Nobody is in the call until they join it, and they join with the mic off. The browser is only asked for the microphone when they first talk: by holding U, or by turning the mic on. Then it stays on until it is turned off, the tab is hidden or they change campus.
-- On a public campus people hear whoever is within 40 metres, louder as they come closer. On a private one everybody is always on the line, faintly from afar. In your own room you hear no strangers and none hear you.
+- On a public campus people hear whoever is within 100 metres, louder as they come closer. On a private one everybody is always on the line, faintly from afar. In your own room you hear no strangers and none hear you.
 - The pages talk to each other, encrypted from end to end and only ever through Cloudflare's relay, so nobody learns anybody's address. The campus passes on how to reach each other and never hears a word. Nothing is recorded. **Nobody checks what is said, and no filter can.**
 - While somebody is heard talking, you included, the music drops to a fifth and the campus's own sounds go down with it. They come back about a second after the last word (`lib/ssn-world/chatter.ts`).
 - An iPhone is told that a call is a call. Otherwise its silent switch mutes it, and people are only heard while a song plays.

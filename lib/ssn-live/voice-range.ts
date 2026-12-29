@@ -5,9 +5,9 @@ import { MY_ROOM } from './protocol'
 export type Spot = { where: number; at: { x: number; z: number } | null }
 
 /** Metres: as good as beside you, as far as a voice carries among strangers, and where a call that is on is hung up. */
-const BESIDE = 5
-const CARRIES = 40
-const HANG_UP = 55
+const BESIDE = 10
+const CARRIES = 100
+const HANG_UP = 120
 /** Friends on a campus of their own never lose each other altogether. */
 const FAINT = 0.35
 

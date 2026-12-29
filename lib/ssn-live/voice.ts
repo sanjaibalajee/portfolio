@@ -18,7 +18,7 @@ export type VoiceKit = {
 export type Ear = { /** From 0 to 1. */ volume: (loud: number) => void; /** How loud it is at the source just now, 0 to 1. */ level: () => number; stop: () => void }
 export type Speakers = { listen: (stream: MediaStream, aloud: boolean) => Ear; wake: () => void; close: () => void }
 
-type Call = { ref: number; id: string; peer: RTCPeerConnection; ear: Ear | null; since: number; up: boolean; /** Near enough to hear us. The line stays up a little further than that, and carries nothing. */ near: boolean; /** Since when the line has been bad, or 0. */ badSince: number }
+type Call = { ref: number; id: string; peer: RTCPeerConnection; ear: Ear | null; since: number; up: boolean; /** How loud they were when it began. */ loud: number; /** Near enough to hear us. The line stays up a little further than that, and carries nothing. */ near: boolean; /** Since when the line has been bad, or 0. */ badSince: number }
 type Note = { k: 'offer' | 'answer'; id: string; sdp: string } | { k: 'again' }
 
 const TICK = 150
@@ -30,6 +30,9 @@ const LOOK_ON = 350
 const LOOK_FOR = 6000
 /** Whoever waits to be rung asks for it after this long. */
 const ASK_AFTER = 5000
+/** From the far edge a call may not get through, so one that hasn't is tried afresh once they are this much louder, and not before this long. */
+const NEARER = 0.25
+const GIVE_IT = 3000
 /** Talking, and not just breathing. */
 const TALKING = 0.045
 const RENEW_BEFORE = 60_000
@@ -73,7 +76,7 @@ export function createVoice(social: Social, kit: VoiceKit, tell: (text: string, 
   const listeners = new Set<() => void>()
   const calls = new Map<number, Call>()
   /** Not before then, and how often it has gone wrong. */
-  const waits = new Map<number, { until: number; times: number }>()
+  const waits = new Map<number, { until: number; times: number; loud: number }>()
   /** Since when somebody has been due to ring us. */
   const due = new Map<number, number>()
   let status: VoiceStatus = 'off'
@@ -176,7 +179,7 @@ export function createVoice(social: Social, kit: VoiceKit, tell: (text: string, 
   const failed = (ref: number) => {
     drop(ref)
     const times = (waits.get(ref)?.times ?? 0) + 1
-    waits.set(ref, { until: now() + Math.min(30_000, 1500 * 2 ** times), times })
+    waits.set(ref, { until: now() + Math.min(30_000, 1500 * 2 ** times), times, loud: wanted().found.get(ref) ?? 0 })
     changed()
   }
 
@@ -185,7 +188,8 @@ export function createVoice(social: Social, kit: VoiceKit, tell: (text: string, 
     due.delete(ref)
     const { servers = [], relay = true } = pass ?? {}
     const peer = kit.ring({ iceServers: servers, iceTransportPolicy: relay ? 'relay' : 'all', bundlePolicy: 'max-bundle' })
-    const call: Call = { ref, id, peer, ear: null, since: now(), up: false, near: (wanted().found.get(ref) ?? 0) > 0, badSince: 0 }
+    const loud = wanted().found.get(ref) ?? 0
+    const call: Call = { ref, id, peer, ear: null, since: now(), up: false, loud, near: loud > 0, badSince: 0 }
     calls.set(ref, call)
     peer.ontrack = ({ track: sound }) => {
       if (calls.get(ref) !== call || !speakers) return
@@ -295,6 +299,7 @@ export function createVoice(social: Social, kit: VoiceKit, tell: (text: string, 
     const { found, me } = wanted()
     for (const [ref, call] of [...calls]) {
       if (!found.has(ref)) drop(ref)
+      else if (!call.up && me < ref && time - call.since > GIVE_IT && (found.get(ref) ?? 0) > call.loud + NEARER) drop(ref)
       else if ((!call.up && time - call.since > UP_BY) || (call.badSince && time - call.badSince > MEND_BY)) failed(ref)
       else {
         const loud = found.get(ref) ?? 0
@@ -306,8 +311,9 @@ export function createVoice(social: Social, kit: VoiceKit, tell: (text: string, 
     }
     for (const ref of [...due.keys()]) if (!found.has(ref) || calls.has(ref)) due.delete(ref)
     for (const ref of [...waits.keys()]) if (!found.has(ref)) waits.delete(ref)
-    for (const ref of found.keys()) {
-      if (calls.has(ref) || time < (waits.get(ref)?.until ?? 0)) continue
+    for (const [ref, loud] of found) {
+      const wait = waits.get(ref)
+      if (calls.has(ref) || (wait && time < wait.until && loud <= wait.loud + NEARER)) continue
       if (me < ref) void ring(ref)
       else if (!due.has(ref)) due.set(ref, time)
       else if (time - (due.get(ref) ?? 0) > ASK_AFTER) {

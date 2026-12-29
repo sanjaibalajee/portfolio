@@ -29,6 +29,7 @@ import { FullButton, SwipeUp, TurnIt } from './full-button'
 import { gamesOf } from './games-badge'
 import { meaningNow, watchHands } from './hands'
 import { GoToButton } from './goto-button'
+import { createGreeting } from './greeting'
 import { Intro } from './intro'
 import { CapInline, ForKeys } from './keys'
 import { CORNER, Labels } from './labels'
@@ -66,6 +67,7 @@ const LATER = {
   score: piece(() => import('./scoreboard').then(from => from.Scoreboard)),
   games: piece(() => import('./games-hud').then(from => from.GamesHud)),
   voice: piece(() => import('./voice-bar').then(from => from.VoiceBar)),
+  here: piece(() => import('./who-is-here').then(from => from.WhoIsHere)),
   flat: piece(() => import('./map').then(from => from.FlatMap)),
 }
 /** Brings them all down, one after another, when the page has nothing better to do, for as long as anybody is on it. */
@@ -218,8 +220,8 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
   const resume = useRef<Resume | null>(null)
   /** The room they are still to be taken back to, from its door. */
   const owed = useRef<Room | null>(null)
-  /** What to do on landing: start a semester, or find whoever sent the link. */
-  const wants = useRef<'class' | 'friend' | null>(null)
+  /** What to do on landing: start a semester, find whoever sent the link, or ask whether to join whoever is here. */
+  const wants = useRef<'class' | 'friend' | 'company' | null>(null)
   const goingTo = useRef('')
   /** Sent here by somebody, and not on the way back from a rebuild. */
   const byFriend = () => {
@@ -231,10 +233,10 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
   const lineId = useRef(0)
   const beforeSelfie = useRef<View>('first')
   /** What a freshly built world needs to be told, and what frame handlers need to know. */
-  const now = useRef({ sky, sound, view, calm: false })
+  const now = useRef({ sky, sound, view, calm: false, busy: false })
   const [legs] = useState(createLegs)
   useEffect(() => {
-    now.current = { ...now.current, sky, sound, view }
+    now.current = { ...now.current, sky, sound, view, busy: !!panel || !!menu || photo }
     legs.hold(!!panel)
   })
 
@@ -298,6 +300,7 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
     let kept: { text: string; tone?: Line['tone'] }[] = []
     let landed: { position: Point; at: number } | null = null
     let quiet: ReturnType<typeof setTimeout> | undefined
+    const greet = createGreeting()
     const element = canvas.current
     const undo: (() => void)[] = []
 
@@ -334,6 +337,16 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
         // They can take a moment to turn up. Once you have set off on your own, you are left to it.
         if (wants.current === 'friend') {
           if (walked > 3 || stood > 20_000 || (roomsUp(made) && joinFriend(made, invitedTo()))) wants.current = null
+        }
+        if (wants.current === 'company') {
+          const answer = greet(made, { walked, busy: now.current.busy }, performance.now())
+          if (answer !== 'wait') wants.current = null
+          if (answer === 'ask') {
+            walker.stop()
+            freeMouse()
+            setWheel(false)
+            setPanel('here')
+          }
         }
       }
       const [run, done] = [!!runOf(made), resultOf(made)]
@@ -557,7 +570,7 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
   const enter = (id: StartId) => {
     saveStart(id)
     // Somebody quick is on their way in before we have looked at the link.
-    wants.current = (friends || (!world && byFriend())) && id === 'tower' ? 'friend' : null
+    wants.current = (friends || (!world && byFriend())) && id === 'tower' ? 'friend' : 'company'
     if (!sound && savedSound()) {
       setSoundOn(true)
       if (world) void setSound(world, true)
@@ -815,6 +828,7 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
       )}
 
       {panel === 'goto' && world && <Opening of={LATER.goto} world={world} onGo={goThere} onWalk={to => goThere(to, { walk: true })} onClose={closePanel} />}
+      {panel === 'here' && world && <Opening of={LATER.here} world={world} ticker={ticker} onGo={goThere} onClose={closePanel} />}
       {panel === 'tied' && tied && (
         <Choices menu={{ title: tied.words, items: [{ id: 'go', text: tied.text ?? 'drop it and go', note: tied.note }, { id: 'stay', text: 'stay', note: '' }] }}
           onChoose={id => {
