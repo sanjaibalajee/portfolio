@@ -17,6 +17,7 @@ export const LATE = {
   games: () => import('./games'),
   festival: () => import('./festival'),
   confess: () => import('./confession-board'),
+  maker: () => import('./maker-banners'),
   traffic: () => import('./traffic'),
 }
 export type Part = keyof typeof LATE

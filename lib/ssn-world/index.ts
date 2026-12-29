@@ -537,10 +537,11 @@ function* construct(canvas: HTMLCanvasElement, campus: Campus, { tier, still, li
     busy: () => typeof quests.run?.index === 'number' || Boolean(games.session?.round),
   }))
   const confess = part('confess', from => from.createConfessionBoard(stage, endpoint, people))
+  const banners = part('maker', from => from.createMakerBanners(stage))
   const company = part('company', from => from.createCompany(stage, live))
   const common = part('common', from => from.createCommonRoom(stage, company))
   const named: [string, System][] = [
-    ['live', live], ['company', company], ['common', common], ['weather', weather], ['traffic', traffic], ['people', people], ['interior', interior], ['library', library], ['dressing', dressing], ['shops', shops], ['fun', fun], ['sports', sports], ['music', music], ['games', games], ['festival', festival], ['confess', confess], ['quests', quests], ['audio', audio],
+    ['live', live], ['company', company], ['common', common], ['weather', weather], ['traffic', traffic], ['people', people], ['interior', interior], ['library', library], ['dressing', dressing], ['shops', shops], ['fun', fun], ['sports', sports], ['music', music], ['games', games], ['festival', festival], ['confess', confess], ['maker', banners], ['quests', quests], ['audio', audio],
   ]
   const systems = named.map(([name, system]) => ({
     name, system,
@@ -717,7 +718,7 @@ function* construct(canvas: HTMLCanvasElement, campus: Campus, { tier, still, li
   const late = createLate<Part>(([
     ['live', live, { early: true }], ['people', people, { early: true }], ['shops', shops, { early: true }], ['quests', quests, { early: true }],
     ['company', company, { after: 'live' }], ['fun', fun], ['audio', audio], ['sports', sports], ['dressing', dressing], ['library', library],
-    ['common', common, { after: 'company' }], ['music', music, { after: 'live' }], ['games', games], ['festival', festival], ['confess', confess, { after: 'people' }],
+    ['common', common, { after: 'company' }], ['music', music, { after: 'live' }], ['games', games], ['festival', festival], ['confess', confess, { after: 'people' }], ['maker', banners],
     // Plans every journey when it starts, which is the heaviest of them.
     ['traffic', traffic, { patient: true }],
   ] as [Part, System, { early?: boolean; patient?: boolean; after?: Part }?][]).map(([name, system, how]) => ({

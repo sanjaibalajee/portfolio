@@ -1,6 +1,6 @@
 # Help build the campus
 
-[sanjaibalajee.com/ssn](https://www.sanjaibalajee.com/ssn) is SSN College of Engineering, rebuilt to walk around in. It was made from maps, photos and one person's memory, so parts of it are wrong. If you studied, taught or ate there, you know something it doesn't.
+[sanjaibalajee.com/ssn](https://www.sanjaibalajee.com/ssn) is SSN College of Engineering, rebuilt to walk around in by [Sanjai Balajee](https://github.com/sanjaibalajee). It was made from maps, photos and one person's memory, so parts of it are wrong. If you studied, taught or ate there, you know something it doesn't.
 
 It is unofficial and has nothing to do with the college.
 
