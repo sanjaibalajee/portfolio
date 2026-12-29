@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AISLE, ARRIVE, BOUNDS, createRoom, DARK, DEPART, DIM, DOORS, EAST, PLAN, STACKS } from "../../lib/ssn-world/interior-library-plan";
+import { readFileSync } from "node:fs";
+import { across, AISLE, ARRIVE, BOUNDS, createRoom, DARK, DEPART, DIM, DOORS, EAST, PLAN, STACKS, standingRoom } from "../../lib/ssn-world/interior-library-plan";
 import { simpleRoom, within } from "../../lib/ssn-world/interior-room";
 import { Solids } from "../../lib/ssn-world/walk-ground";
 
@@ -57,10 +58,23 @@ test("both glass doors and the dark doorway let you through, and the windows bet
 });
 
 test("far outside its walls the room has no say, so being taken away works", () => {
-  const room = createRoom();
-  assert.equal(room.blocked(DEPART.at[0], DEPART.at[1], FOOT), true);
-  assert.equal(room.blocked(-39, -17, FOOT), false);
-  assert.equal(room.heightAt(-39, -17), 0);
+  const room = standingRoom();
+  for (const [x, z] of [DEPART.at, [-39, -17]] as const) {
+    assert.equal(room.blocked(x, z, FOOT), false);
+    assert.equal(room.heightAt(x, z), 0);
+  }
+});
+
+test("the room stands inside the library's own building, turned to face the road", () => {
+  const campus = JSON.parse(readFileSync(new URL("../../public/ssn/campus.json", import.meta.url), "utf8")) as { halls: { name?: string; wings: { outer: [number, number][] }[] }[] };
+  const points = campus.halls.find(hall => hall.name === "Central Library")!.wings.flatMap(wing => wing.outer);
+  const { x0, x1, z0, z1 } = standingRoom().bounds;
+  assert.ok(x0 > Math.min(...points.map(([x]) => x)) && x1 < Math.max(...points.map(([x]) => x)));
+  assert.ok(z0 > Math.min(...points.map(([, z]) => z)) && z1 < Math.max(...points.map(([, z]) => z)));
+  const [at, look] = [across(...ARRIVE.at), across(...ARRIVE.look)];
+  assert.equal(at[0], DEPART.at[0]);
+  assert.ok(look[1] < at[1] && at[1] < DEPART.at[1]);
+  assert.equal(standingRoom().blocked(...at, FOOT), createRoom().blocked(...ARRIVE.at, FOOT));
 });
 
 test("the camera is kept out of walls, floors, ceilings and furniture", () => {

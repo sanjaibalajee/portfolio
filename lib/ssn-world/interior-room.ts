@@ -34,6 +34,21 @@ export const within = (box: Box, x: number, z: number, grow = 0) =>
 /** How far past its walls a room still answers for. Beyond this the player is being taken somewhere else. */
 export const BEYOND = 6
 
+/**
+ * A room planned one way round and standing another: turned half about, so that a point (x, z) of the plan is at
+ * (sum[0] - x, sum[1] - z) on the campus. The same sum takes you back again.
+ */
+export function halfTurned(room: Room, [ax, az]: readonly [number, number]): Room {
+  const { x0, x1, z0, z1 } = room.bounds
+  return {
+    bounds: { x0: ax - x1, x1: ax - x0, z0: az - z1, z1: az - z0 },
+    blocked: (x, z, width) => room.blocked(ax - x, az - z, width),
+    heightAt: (x, z) => room.heightAt(ax - x, az - z),
+    filled: (x, y, z) => room.filled(ax - x, y, az - z),
+    ...(room.track && { track: (x: number, z: number) => room.track!(ax - x, az - z) }),
+  }
+}
+
 /** A room on one level: a floor made of rectangles, one ceiling height, and whatever stands in it. */
 export function simpleRoom(floor: Box[], height: number, solids: Solid[] = [], base = 0): Room {
   const bounds: Box = {

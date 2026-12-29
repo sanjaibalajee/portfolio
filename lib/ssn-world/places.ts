@@ -6,6 +6,9 @@ export const GATE: Point = [725.3, 102.2]
 /** Which way the gate faces: out to the highway. */
 export const GATE_FACING: Point = [0.923, 0.385]
 
+/** On the road outside the library's doors, near enough for them to open. */
+export const LIBRARY: Place = { id: 'library', label: 'central library', at: [-42, 174], look: [-42, 168.2], pitch: 0.1 }
+
 /** Where you can jump to, and what you face when you land. Free of three.js, so the page can list them before it loads. */
 export const PLACES: Place[] = [
   // In the right-hand lane, so walking straight ahead takes you in rather than into the hedge.

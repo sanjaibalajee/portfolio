@@ -82,7 +82,7 @@ const BY_ID: Record<string, Finish> = {
     rules: [{ wing: 1, wall: WALL.plain, sign: { text: 'CSE ANNEXE', level: 3.2, size: 0.5, ink: NAVY } }],
   },
   ece: {
-    wall: WALL.punched, parapet: 1.5, sign: 'CENTRAL LIBRARY', ink: TEAL, entrance: 'portico',
+    wall: WALL.punched, parapet: 1.5, sign: null, entrance: 'portico',
     rules: [signBay([-20, 20, 186, 188], 'ELECTRONICS & COMMUNICATION ENGINEERING'), signBay([-147, -107, 188, 190])],
   },
   admin: {
@@ -97,7 +97,8 @@ const BY_ID: Record<string, Finish> = {
       { side: 'n', wall: WALL.tall },
     ],
   },
-  'cdc-south': { wall: WALL.tall, parapet: 1.2, rules: [{ box: [-76, -74, 134, 160], side: 'w', colonnade: { depth: 1.2, spacing: 6, pair: true } }] },
+  // The central library, across the road from the old ECE block.
+  'cdc-south': { wall: WALL.tall, parapet: 1.2, ink: TEAL, rules: [{ box: [-76, -74, 134, 160], side: 'w', colonnade: { depth: 1.2, spacing: 6, pair: true } }] },
   mech: { wall: WALL.tall, parapet: 1, rules: [{ court: true, wall: WALL.corridor }] },
   eee: department,
   civil: department,

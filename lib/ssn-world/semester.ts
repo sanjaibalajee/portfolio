@@ -19,7 +19,7 @@ const ROOMS = {
   mech: { name: 'mechanical', at: [-264, 57] },
   admin: { name: 'admin', at: [-137, 104] },
   cdc: { name: 'cdc', at: [-62, 107] },
-  library: { name: 'central library', at: [-64, 197] },
+  library: { name: 'central library', at: [-42, 172.4] },
   hall: { name: 'main auditorium', at: [375, -24] },
   field: { name: 'football ground', at: [-574, 3] },
   lawn: { name: 'the big lawn', at: [-148, 147] },
