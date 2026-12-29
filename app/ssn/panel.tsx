@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, CalendarDays, Camera, ChevronRight, CircleHelp, CloudSun, Coffee, Link2, Map as MapIcon, Plane, SlidersHorizontal, StickyNote, SwitchCamera, Trophy, Volume2, VolumeX, X, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Camera, ChevronRight, CircleHelp, CloudSun, Coffee, ExternalLink, Hammer, Link2, Map as MapIcon, Plane, SlidersHorizontal, StickyNote, SwitchCamera, Trophy, Volume2, VolumeX, X, type LucideIcon } from 'lucide-react'
 import { BOARDS, nameOf, type Board, type Score } from '@/lib/ssn-live/protocol'
 import type { World } from '@/lib/ssn-world'
 import { meaningOf, type KeyId } from '@/lib/ssn-world/controls-keys'
@@ -9,6 +9,7 @@ import { COFFEES } from '@/lib/ssn-world/coffee-spots'
 import { isNumber, recall } from '@/lib/ssn-world/memory'
 import { VIEWS, type View } from '@/lib/ssn-world/stage'
 import type { Campus } from '@/lib/ssn-world/types'
+import { campusGuideUrl } from '@/lib/site'
 import type { Target } from './arrive'
 import { shut } from './dialogs'
 import { scoreText } from './format'
@@ -109,15 +110,22 @@ function Leaders({ world }: { world: World }) {
 /** Lines that also have a letter of their own, which works out on the campus as well. */
 const LETTERS: Partial<Record<string, KeyId>> = { map: 'map', help: 'help', sound: 'sound', selfie: 'selfie', photo: 'photo', share: 'link' }
 
+const ROW = 'flex min-h-13 w-full touch-manipulation items-center gap-3 rounded-lg px-2 py-1.5 text-left -outline-offset-2 transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#ffcf4a]'
+const Words = ({ icon: Icon, name, note }: { icon: LucideIcon; name: string; note: string }) => (
+  <>
+    <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-white/10 text-[#ffcf4a]"><Icon size={17} strokeWidth={1.75} /></span>
+    <span className="min-w-0 flex-1 leading-snug"><span className="font-semibold">{name}</span><span className="block text-xs text-white/70">{note}</span></span>
+  </>
+)
+
 /** One line of the front page: what it is called, what it does, and the number key that picks it. */
-function Entry({ id, index, icon: Icon, name, note, on, onPress }: { id: string; index: number; icon: LucideIcon; name: string; note: string; /** For a switch: whether it is on. */ on?: boolean; onPress: (dialog: HTMLDialogElement | null) => void }) {
+function Entry({ id, index, icon, name, note, on, onPress }: { id: string; index: number; icon: LucideIcon; name: string; note: string; /** For a switch: whether it is on. */ on?: boolean; onPress: (dialog: HTMLDialogElement | null) => void }) {
   const letter = LETTERS[id]
   return (
     <li>
       <button type="button" data-entry={id} role={on === undefined ? undefined : 'switch'} aria-checked={on} onClick={event => onPress(event.currentTarget.closest('dialog'))}
-        className="flex min-h-13 w-full touch-manipulation items-center gap-3 rounded-lg px-2 py-1.5 text-left -outline-offset-2 transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#ffcf4a]">
-        <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-white/10 text-[#ffcf4a]"><Icon size={17} strokeWidth={1.75} /></span>
-        <span className="min-w-0 flex-1 leading-snug"><span className="font-semibold">{name}</span><span className="block text-xs text-white/70">{note}</span></span>
+        className={ROW}>
+        <Words icon={icon} name={name} note={note} />
         <span aria-hidden="true" className="flex gap-1 in-data-[hands=touch]:hidden">{letter && <Key>{printOf(letter)}</Key>}{index < 10 && <Key>{(index + 1) % 10}</Key>}</span>
         {on === undefined ? <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-white/50" />
           : <span aria-hidden="true" className={`relative h-6 w-10 shrink-0 rounded-full transition-colors after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:transition-transform motion-reduce:transition-none motion-reduce:after:transition-none ${on ? 'bg-[#ffcf4a] after:translate-x-4 after:bg-neutral-950' : 'bg-white/25 after:bg-white'}`} />}
@@ -198,7 +206,7 @@ export function Panel(props: PanelProps) {
     from.current = tab
   }, [tab])
 
-  const actions: { id: keyof typeof ACTIONS; icon: LucideIcon; on?: boolean; run: (dialog: HTMLDialogElement | null) => void }[] = [
+  const actions: { id: Exclude<keyof typeof ACTIONS, 'build'>; icon: LucideIcon; on?: boolean; run: (dialog: HTMLDialogElement | null) => void }[] = [
     { id: 'today', icon: CalendarDays, run: props.onToday },
     { id: 'confess', icon: StickyNote, run: () => window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: 'confess' })) },
     { id: 'sound', icon: sound ? Volume2 : VolumeX, on: sound, run: props.onSound },
@@ -247,6 +255,13 @@ export function Panel(props: PanelProps) {
           <nav aria-label="menu" className="-m-2 grid gap-x-4 sm:grid-cols-2">
             <ul aria-label="pages">
               {PAGES.map(({ id, name, note }, i) => <Entry key={id} id={id} index={i} icon={ICONS[id]} name={name} note={note} onPress={() => onTab(id)} />)}
+              <li>
+                <a data-entry="build" href={campusGuideUrl} target="_blank" rel="noopener" className={ROW}>
+                  <Words icon={Hammer} {...ACTIONS.build} />
+                  <span className="sr-only">opens a new tab</span>
+                  <ExternalLink size={16} aria-hidden="true" className="shrink-0 text-white/50" />
+                </a>
+              </li>
             </ul>
             <ul aria-label="things to do now" className="max-sm:mt-2 max-sm:border-t max-sm:border-white/10 max-sm:pt-2 sm:border-l sm:border-white/10 sm:pl-4">
               {actions.map(({ id, icon, on, run }, i) => <Entry key={id} id={id} index={PAGES.length + i} icon={icon} name={ACTIONS[id].name} note={ACTIONS[id].note} on={on} onPress={run} />)}

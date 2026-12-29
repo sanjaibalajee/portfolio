@@ -1,4 +1,6 @@
 export const siteUrl = new URL('https://www.sanjaibalajee.com')
+/** How to help build the campus at /ssn. */
+export const campusGuideUrl = 'https://github.com/sanjaibalajee/portfolio/blob/main/CONTRIBUTING.md'
 export const siteName = 'sanjai balajee'
 export const siteDescription = 'backends, ios apps and agents. notes from sanjai balajee.'
 

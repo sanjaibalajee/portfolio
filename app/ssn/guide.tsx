@@ -1,6 +1,7 @@
 'use client'
 
 import { ArrowLeft, ArrowUp, Camera, Hand, Map as MapIcon, MapPin, Menu, MessageCircle, type LucideIcon } from 'lucide-react'
+import { campusGuideUrl } from '@/lib/site'
 import type { KeyId } from '@/lib/ssn-world/controls-keys'
 import { KeyList } from './key-list'
 import { CapInline } from './keys'
@@ -75,6 +76,9 @@ export function Guide({ touch }: { touch: boolean }) {
       <section aria-label="about" className="mt-5 border-t border-white/10 pt-4">
         <p className="text-white/65">
           an unofficial model, made by a former student from map data and photos. not affiliated with the college. the trees are guesses.
+        </p>
+        <p className="mt-3 text-white/65">
+          know the campus better than this? <a className={`${LINK} ${TALL}`} href={campusGuideUrl} target="_blank" rel="noopener">help build it</a>. half the jobs need no code.
         </p>
         <p className="mt-3 text-white/65">
           map data © <a className={`${LINK} ${TALL}`} href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL). buildings, trees and ground traced from Esri World Imagery. weather from <a className={`${LINK} ${TALL}`} href="https://open-meteo.com/">open-meteo</a>.
