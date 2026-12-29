@@ -46,18 +46,21 @@ Deploy the worker together with the site. The site and the worker must share the
 - Nobody is in the call until they join it, and they join with the mic off. The browser is only asked for the microphone when they first talk: by holding U, or by turning the mic on. Then it stays on until it is turned off, the tab is hidden or they change campus.
 - On a public campus people hear whoever is within 40 metres, louder as they come closer. On a private one everybody is always on the line, faintly from afar. In your own room you hear no strangers and none hear you.
 - The pages talk to each other, encrypted from end to end and only ever through Cloudflare's relay, so nobody learns anybody's address. The campus passes on how to reach each other and never hears a word. Nothing is recorded. **Nobody checks what is said, and no filter can.**
+- While somebody is heard talking, you included, the music drops to a fifth and the campus's own sounds go down with it. They come back about a second after the last word (`lib/ssn-world/chatter.ts`).
+- An iPhone is told that a call is a call. Otherwise its silent switch mutes it, and people are only heard while a song plays.
 - Muting somebody hangs up on them. Three reports, counted as for chat, put somebody out of the call for five minutes.
 - 16 people to a call. Each page sends its voice to everybody it is on the line to.
 - A way through the relay lasts two hours and is torn up when its owner leaves. The page gets another by itself.
-- The meter counts 64 kbit a second each way for every pair in reach of each other, talking or not, so it should read higher than Cloudflare's bill. At `VOICE_GB` in a calendar month (800 unless set) everybody is told and voice is closed until the next. Cloudflare gives away 1,000 GB a month and then asks $0.05 for each. If the meter can't be reached nobody new gets in.
+- One voice is about 29 kbit a second on the way to one listener, packets and all, and half that with ordinary pauses (`voice-slim.ts`): 20 kbit of sound, 60 milliseconds to a packet, and next to nothing while nobody speaks. Nothing is sent with the mic off, or to somebody too far away to hear it.
+- Cloudflare counts what the relay sends out to each listener. The meter counts 48 kbit a second for every listener in reach of a mic that is on, speaking or not, and a little for every line that is only open, so it should read higher than Cloudflare's bill. A page that never says whether its mic is on counts as talking. At `VOICE_GB` in a calendar month (800 unless set) everybody is told and voice is closed until the next. Cloudflare gives away 1,000 GB a month and then asks $0.05 for each. If the meter can't be reached nobody new gets in.
 - With `npm run dev:ssn` there is no relay and the pages find each other directly. Browsers only give out a microphone on `localhost` or over https.
 
-| Everyone in reach, for an hour | On the meter |
-| --- | --- |
-| 2 people | 0.06 GB |
-| 4 people | 0.35 GB |
-| 8 people | 1.6 GB |
-| 16 people | 6.9 GB |
+| Everyone in reach, for an hour | One mic on at a time | Every mic left on |
+| --- | --- | --- |
+| 2 people | 0.02 GB | 0.04 GB |
+| 4 people | 0.07 GB | 0.26 GB |
+| 8 people | 0.18 GB | 1.2 GB |
+| 16 people | 0.45 GB | 5.2 GB |
 
 ## Confessions
 

@@ -9,7 +9,7 @@ import {
 } from './protocol'
 import type { Game, Line, Person, Sent, Social } from './social'
 import {
-  encodeAccuse, encodeGame, encodeNudge, encodePhrase, encodePlay, encodeProfile, encodeReport, encodeResult, encodeSay, encodeShelf, encodeSignal, encodeSong, encodeVoice, PLAY_SIZE,
+  encodeAccuse, encodeGame, encodeMic, encodeNudge, encodePhrase, encodePlay, encodeProfile, encodeReport, encodeResult, encodeSay, encodeShelf, encodeSignal, encodeSong, encodeVoice, PLAY_SIZE,
   type FromServer, type GameAct, type GameView, type Pass, type Profile, type SongAct,
 } from './wire'
 
@@ -297,6 +297,7 @@ export function createCompany(link: Link) {
       get visit() { return visit },
       onChange: voicesChanged.on,
       set: on => void (talkers && link.together() && link.send(encodeVoice(on))),
+      mic: on => void (talkers && link.together() && link.send(encodeMic(on))),
       onPass: passed.on,
       signal: (ref, text) => void (talkers?.includes(ref) && link.together() && link.send(encodeSignal(ref, text))),
       onSignal: signalled.on,

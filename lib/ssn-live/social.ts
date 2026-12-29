@@ -77,6 +77,8 @@ export type VoiceLine = {
   onChange(listener: () => void): () => void
   /** Into the call or out of it. The answer to the first is a pass, or why not. */
   set(on: boolean): void
+  /** Whether our mic is on, for the meter. Only once in the call. */
+  mic(on: boolean): void
   onPass(listener: (pass: Pass | null, no: NoVoice) => void): () => void
   /** To one other person in the call, by Person.ref. */
   signal(ref: number, text: string): void

@@ -2,6 +2,7 @@
 import { isParty, type NoVoice, PLACES_TO_BE } from './protocol'
 import type { Social } from './social'
 import { apart, inReach, loudness } from './voice-range'
+import { BITRATE, slimmer } from './voice-slim'
 import type { Pass } from './wire'
 
 export type Voice = ReturnType<typeof createVoice>
@@ -17,7 +18,7 @@ export type VoiceKit = {
 export type Ear = { /** From 0 to 1. */ volume: (loud: number) => void; /** How loud it is at the source just now, 0 to 1. */ level: () => number; stop: () => void }
 export type Speakers = { listen: (stream: MediaStream, aloud: boolean) => Ear; wake: () => void; close: () => void }
 
-type Call = { ref: number; id: string; peer: RTCPeerConnection; ear: Ear | null; since: number; up: boolean; /** Since when the line has been bad, or 0. */ badSince: number }
+type Call = { ref: number; id: string; peer: RTCPeerConnection; ear: Ear | null; since: number; up: boolean; /** Near enough to hear us. The line stays up a little further than that, and carries nothing. */ near: boolean; /** Since when the line has been bad, or 0. */ badSince: number }
 type Note = { k: 'offer' | 'answer'; id: string; sdp: string } | { k: 'again' }
 
 const TICK = 150
@@ -29,8 +30,6 @@ const LOOK_ON = 350
 const LOOK_FOR = 6000
 /** Whoever waits to be rung asks for it after this long. */
 const ASK_AFTER = 5000
-/** Plenty for a voice. */
-const BITRATE = 32_000
 /** Talking, and not just breathing. */
 const TALKING = 0.045
 const RENEW_BEFORE = 60_000
@@ -91,6 +90,8 @@ export function createVoice(social: Social, kit: VoiceKit, tell: (text: string, 
   let latched = false
   let beat: ReturnType<typeof setInterval> | undefined
   let marks = ''
+  /** What the campus last heard about our mic. It takes one that says nothing to be on. */
+  let told: boolean | null = null
 
   const changed = () => listeners.forEach(listener => listener())
   const track = () => stream?.getAudioTracks()[0] ?? null
@@ -109,13 +110,14 @@ export function createVoice(social: Social, kit: VoiceKit, tell: (text: string, 
 
   const send = (call: Call) => {
     const sender = call.peer.getTransceivers()[0]?.sender
-    const wanted = live() ? track() : null
+    const wanted = live() && call.near ? track() : null
     if (sender && sender.track !== wanted) void sender.replaceTrack(wanted).catch(() => {})
   }
   const applyMic = () => {
     const mic = track()
     if (mic) mic.enabled = live()
     calls.forEach(send)
+    if (status === 'on' && told !== live()) line.mic((told = live()))
     changed()
   }
 
@@ -183,7 +185,7 @@ export function createVoice(social: Social, kit: VoiceKit, tell: (text: string, 
     due.delete(ref)
     const { servers = [], relay = true } = pass ?? {}
     const peer = kit.ring({ iceServers: servers, iceTransportPolicy: relay ? 'relay' : 'all', bundlePolicy: 'max-bundle' })
-    const call: Call = { ref, id, peer, ear: null, since: now(), up: false, badSince: 0 }
+    const call: Call = { ref, id, peer, ear: null, since: now(), up: false, near: (wanted().found.get(ref) ?? 0) > 0, badSince: 0 }
     calls.set(ref, call)
     peer.ontrack = ({ track: sound }) => {
       if (calls.get(ref) !== call || !speakers) return
@@ -231,7 +233,7 @@ export function createVoice(social: Social, kit: VoiceKit, tell: (text: string, 
     const call = begin(ref, id)
     const { peer } = call
     try {
-      await peer.setRemoteDescription({ type: 'offer', sdp })
+      await peer.setRemoteDescription({ type: 'offer', sdp: slimmer(sdp) })
       const [audio] = peer.getTransceivers()
       if (audio) audio.direction = 'sendrecv'
       await peer.setLocalDescription(await peer.createAnswer())
@@ -267,7 +269,7 @@ export function createVoice(social: Social, kit: VoiceKit, tell: (text: string, 
     const { me } = wanted()
     if (said.k === 'answer') {
       const call = calls.get(ref)
-      if (call?.id === said.id && call.peer.signalingState === 'have-local-offer') call.peer.setRemoteDescription({ type: 'answer', sdp: said.sdp }).then(() => slim(call), () => current(call) && failed(ref))
+      if (call?.id === said.id && call.peer.signalingState === 'have-local-offer') call.peer.setRemoteDescription({ type: 'answer', sdp: slimmer(said.sdp) }).then(() => slim(call), () => current(call) && failed(ref))
       return
     }
     // The one with the lower number rings, so that two never ring each other at once.
@@ -294,7 +296,13 @@ export function createVoice(social: Social, kit: VoiceKit, tell: (text: string, 
     for (const [ref, call] of [...calls]) {
       if (!found.has(ref)) drop(ref)
       else if ((!call.up && time - call.since > UP_BY) || (call.badSince && time - call.badSince > MEND_BY)) failed(ref)
-      else call.ear?.volume(found.get(ref) ?? 0)
+      else {
+        const loud = found.get(ref) ?? 0
+        call.ear?.volume(loud)
+        if (call.near === loud > 0) continue
+        call.near = loud > 0
+        send(call)
+      }
     }
     for (const ref of [...due.keys()]) if (!found.has(ref) || calls.has(ref)) due.delete(ref)
     for (const ref of [...waits.keys()]) if (!found.has(ref)) waits.delete(ref)
@@ -351,6 +359,7 @@ export function createVoice(social: Social, kit: VoiceKit, tell: (text: string, 
       if (!given) return leave(WORDS[no] ?? WORDS.down)
       pass = given
       status = 'on'
+      told = null
       applyMic()
       tick()
     }),

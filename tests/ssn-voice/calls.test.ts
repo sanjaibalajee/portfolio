@@ -70,6 +70,7 @@ function campus({ code = 'ccccc' } = {}) {
     const volumes: number[] = []
     const mic: Track = { enabled: false, readyState: 'live', onended: null, stop: () => void (mic.readyState = 'ended') }
     const asked = { mic: 0, allow: true }
+    const mics: boolean[] = []
     const visit = { count: 1 }
     const line: VoiceLine = {
       get talkers() { return talkers }, get visit() { return visit.count },
@@ -84,6 +85,7 @@ function campus({ code = 'ccccc' } = {}) {
         }
         tellAll()
       },
+      mic: on => void mics.push(on),
       onPass: listener => (pass.add(listener), () => void pass.delete(listener)),
       signal(to, text) {
         world.signals++
@@ -110,7 +112,7 @@ function campus({ code = 'ccccc' } = {}) {
     const voice = createVoice(social, kit, text => void said.push(text))
     const hears = (from: number, text: string) => heard.forEach(listener => listener(from, text))
     everyone.push({ voice })
-    return { ref, hears, voice, person, muted, said, volumes, mic, asked, visit, changed }
+    return { ref, hears, voice, person, muted, said, volumes, mic, mics, asked, visit, changed }
   }
   return { join, world, talkers }
 }
@@ -196,6 +198,26 @@ test('strangers are rung as they come near and hung up on as they go, and friend
     if (code.length === 9) assert.ok(Math.abs((a.volumes.at(-1) ?? 0) - 0.35) < 0.01)
     stopAll(a, b)
   }
+})
+
+test('nothing is sent to a stranger too far off to hear it, and the campus is told only when the mic changes', async () => {
+  Phone.all = []
+  const { join } = campus()
+  const [a, b] = [join(1), join(2)]
+  a.voice.join()
+  b.voice.join()
+  await until(() => a.voice.reaches(2) && b.voice.reaches(1))
+  a.voice.latch(true)
+  const sending = () => Phone.all.filter(({ sender, closed }) => sender.track && !closed).length
+  await until(() => sending() === 1)
+  b.person.at.x = 48
+  await until(() => sending() === 0)
+  assert.ok(a.voice.reaches(2) && a.voice.micOn, 'the line and the mic stay as they were')
+  b.person.at.x = 20
+  await until(() => sending() === 1)
+  a.voice.latch(false)
+  assert.equal(sending(), 0)
+  assert.deepEqual([a.mics, b.mics], [[false, true, false], [false]])
 })
 
 test('somebody you mute is off the line at once and can\'t ring you', async () => {

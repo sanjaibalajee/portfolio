@@ -41,7 +41,7 @@ export function pretendCampus() {
         return 'sent'
       },
       onShelf: listener => (seat.shelved.add(listener), () => void seat.shelved.delete(listener)),
-      voice: { talkers: null, visit: 0, onChange: none, set() {}, onPass: none, signal() {}, onSignal: none },
+      voice: { talkers: null, visit: 0, onChange: none, set() {}, mic() {}, onPass: none, signal() {}, onSignal: none },
       games: () => [], onGames: none, openGame: () => 'sent', joinGame: () => 'sent', leaveGame() {}, startGame: () => 'sent', tellGame: () => 'sent', onGameTold: none, finishGame: () => 'sent',
     }
   }

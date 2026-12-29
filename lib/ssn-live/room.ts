@@ -52,6 +52,8 @@ export type Keepsake = Profile & {
   /** In the call, and who the relay knows them as, or ''. */
   voice: boolean
   relayed: string
+  /** Their mic is on, or they haven't said. */
+  mic: boolean
 }
 
 export type Person = Keepsake & {
@@ -236,7 +238,7 @@ export class Room {
     const silencedUntil = Math.max(this.chat.silencedUntil(key, now), this.limits.party ? 0 : this.waryUntil(address, now))
     const person = this.seatPerson(seat, {
       slot: this.freeSlot(), key, address, ref: mix(key, this.salt), name: this.freeName(key, wish), called: '', look: firstLook(key), where: 0, closed: false, listening: true,
-      shown: false, placed: false, silencedUntil, joinedAt: now, spot: 0, spotAt: 0, state: stillState(), quiet: 0, pinged: 0, speaks, voice: false, relayed: '',
+      shown: false, placed: false, silencedUntil, joinedAt: now, spot: 0, spotAt: 0, state: stillState(), quiet: 0, pinged: 0, speaks, voice: false, relayed: '', mic: true,
     }, true)
     const people: Arrival[] = []
     for (const other of this.people.values()) if (other.shown) people.push(this.arrival(other, now))
@@ -311,6 +313,10 @@ export class Room {
       case 'report': return this.report(person, message.line, now)
       case 'accuse': return this.accuse(person, message.ref, now)
       case 'voice': return message.on ? this.call(person, now) : this.hangUp(person)
+      case 'mic':
+        if (!person.voice || person.mic === message.on) return
+        person.mic = message.on
+        return this.host.keep(person)
       case 'signal': return this.signal(person, message.ref, message.text, now)
       case 'nudge': return this.nudge(person, message.who, message.kind, now)
       case 'song': return this.song(person, message, now)
@@ -584,6 +590,7 @@ export class Room {
     person.calling = false
     if (!found) return this.tell(person, encodePass(null, no))
     person.voice = true
+    person.mic = true
     person.relayed = found.user
     // Before anybody hears that they are there, so that nobody rings them too early.
     this.tell(person, encodePass(found.pass))
@@ -612,10 +619,11 @@ export class Room {
     for (const person of [...this.people.values()]) if (person.voice) this.sendOut(person, no)
   }
 
-  /** How many pairs could be on the line to each other just now. */
-  pairs() {
+  /** For the meter: how many ways there are just now from somebody in the call to somebody who may be on the line to them, and how many of those start at a mic that is on. */
+  lines() {
     const people = [...this.people.values()].filter(({ voice }) => voice)
-    return people.reduce((sum, person, i) => sum + people.slice(i + 1).filter(other => this.mayRing(person, other)).length, 0)
+    const from = (person: Person) => people.filter(other => other !== person && this.mayRing(person, other)).length
+    return { open: people.reduce((sum, person) => sum + from(person), 0), talking: people.filter(({ mic }) => mic).reduce((sum, person) => sum + from(person), 0) }
   }
 
   /** Strangers have to be near each other. The pages see to it that a call ends when they no longer are. */
@@ -747,7 +755,7 @@ export class Room {
     const allowance = (left: number) => ({ left, at: now })
     const person: Person = {
       // Whoever was written down before there was voice has neither.
-      ...keepsake, speaks: keepsake.speaks ?? false, voice: keepsake.voice ?? false, relayed: keepsake.relayed ?? '', calling: false, seat, stateAt: now, heard: counted, sent: 0, read: 0, counted, arriving: false, moved: false, changed: false, held: null, wanted: null, pace: new Pace(),
+      ...keepsake, speaks: keepsake.speaks ?? false, voice: keepsake.voice ?? false, relayed: keepsake.relayed ?? '', mic: keepsake.mic ?? true, calling: false, seat, stateAt: now, heard: counted, sent: 0, read: 0, counted, arriving: false, moved: false, changed: false, held: null, wanted: null, pace: new Pace(),
       messages: allowance(MESSAGES.burst), mistakes: allowance(MISTAKES.burst), jumps: allowance(JUMPS.burst), scores: allowance(SCORES.burst),
       looks: allowance(LOOKS.burst), nudges: allowance(NUDGE.burst), songs: allowance(SONGS.burst), reports: allowance(REPORTS.burst),
       games: allowance(GAME.burst), plays: allowance(PLAYS.burst), notes: allowance(NOTES.burst), moves: allowance(MOVES.burst), names: allowance(RENAMES.burst),

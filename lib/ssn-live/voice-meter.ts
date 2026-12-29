@@ -1,11 +1,19 @@
 /** Adds up what the relay carries in a month, so that voice stops before it costs anything. Knows nothing about storage. */
 export type MeterState = { month: string; bytes: number }
 
-/** One voice to one listener, a second: 64 kbit, which is more than a page sends, and counted whether or not anybody is talking. */
-export const VOICE_BYTES = 8000
+/**
+ * Bytes a second from somebody whose mic is on to one listener: 48 kbit. Chrome was measured at 29 while talking and half that with pauses,
+ * packets and all; a browser that won't send long packets needs about 47. Cloudflare only counts what goes out to the listener.
+ */
+const TALKING = 6000
+/** The same with the mic off: only the signs of life that keep a line open. */
+const OPEN = 150
 const GB = 1e9
 /** Cloudflare gives away 1,000 GB a month. The rest is room for being wrong. */
 const USUAL_GB = 800
+
+/** What the relay carried in so many seconds, given what Room.lines says. */
+export const carried = ({ open, talking }: { open: number; talking: number }, seconds: number) => (talking * TALKING + (open - talking) * OPEN) * seconds
 
 /** Cloudflare's months are UTC ones. */
 const monthOf = (now: number) => new Date(now).toISOString().slice(0, 7)

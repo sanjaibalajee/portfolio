@@ -3,9 +3,32 @@ import type { Speakers, VoiceKit } from './voice'
 /** Quick to turn somebody up or down, without a click. */
 const GLIDE = 0.08
 
+const sessionOf = () => (navigator as { audioSession?: { type: string } }).audioSession
+
+/**
+ * What an iPhone should take our sound for. Left to itself it takes a call for a game's bleeps, and the switch on its side silences those,
+ * so that people were only heard while a song happened to be playing. Other browsers don't have this and don't need it.
+ */
+function soundLike(type: 'auto' | 'playback' | 'play-and-record') {
+  try {
+    const session = sessionOf()
+    if (session) session.type = type
+  } catch {
+    // An older one that doesn't know the word.
+  }
+}
+
 function speakers(): Speakers {
+  soundLike('playback')
   const context = new AudioContext({ latencyHint: 'interactive' })
-  void context.resume().catch(() => {})
+  const wake = () => {
+    if (!document.hidden && context.state !== 'running' && context.state !== 'closed') void context.resume().catch(() => {})
+  }
+  wake()
+  // A phone puts the sound away for a call or a locked screen, and often only a press brings it back. Any press will do.
+  const watching = new AbortController()
+  for (const type of ['pointerdown', 'pointerup', 'keydown'] as const) window.addEventListener(type, wake, { capture: true, passive: true, signal: watching.signal })
+  document.addEventListener('visibilitychange', wake, { signal: watching.signal })
   return {
     listen(stream, aloud) {
       // Chrome gives a call no sound at all until something plays it, and a silent player will do.
@@ -39,9 +62,12 @@ function speakers(): Speakers {
         },
       }
     },
-    // A phone puts the sound away for a call or a locked screen, and only a press brings it back.
-    wake: () => void context.resume().catch(() => {}),
-    close: () => void context.close().catch(() => {}),
+    wake,
+    close() {
+      watching.abort()
+      void context.close().catch(() => {})
+      soundLike('auto')
+    },
   }
 }
 
@@ -52,7 +78,15 @@ export const browserKit: VoiceKit = {
   microphone: async () => {
     // Only there on a secure page.
     if (!navigator.mediaDevices) throw new Error('no microphones on this page')
-    return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+    // First, or an iPhone that only plays won't open the mic.
+    soundLike('play-and-record')
+    try {
+      return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+    } catch (error) {
+      // Unless they left while the browser was asking.
+      if (sessionOf()?.type === 'play-and-record') soundLike('playback')
+      throw error
+    }
   },
   speakers,
 }
