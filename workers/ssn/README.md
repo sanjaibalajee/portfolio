@@ -31,6 +31,26 @@ Deploying drops every connection. Pages come back by themselves within a few sec
 
 Deploy the worker together with the site. The site and the worker must share the lists in `protocol.ts`, `avatar.ts` and `setlist.ts`: an older worker refuses clothes, emotes and rides it hasn't heard of. If the bytes in `wire.ts` change, or anything leaves or moves within a list, raise `VERSION` in `protocol.ts`. Old tabs are then turned away and play alone until reloaded.
 
+### Taking a change live, in order
+
+1. Merge nothing yet. Check out the exact commit that will be merged, with no local changes, and run the tests, `npm run ssn:worker:check` and the type check.
+2. Set any new secrets (steps 5 and 6). Keep your own copy of each somewhere safe, such as the login keychain: Cloudflare never shows a secret again. They never belong in this repository, in `wrangler.jsonc` or on the site's host.
+3. `npm run ssn:worker:deploy`. The worker goes first so that a new page never meets an old worker.
+4. `npx wrangler secret list --config workers/ssn/wrangler.jsonc` should name all four: `SSN_CONFESS_KEY`, `ADDRESS_SALT`, `TURN_KEY_ID` and `TURN_KEY_API_TOKEN`.
+5. Open the live page, still the old one, and see that it connects.
+6. Merge. The site deploys itself from `main`.
+7. Open the new page in two browsers with the same private code, `/ssn?with=` and nine letters. See each other, chat, then join the call from both, hold U in one and listen in the other. Try two phones on different networks as well.
+8. `npx wrangler tail sanjai-ssn` for a minute. `canceled` is only somebody closing the page; look for exceptions.
+
+### When something has to change
+
+| To | Do |
+| --- | --- |
+| turn voice off | set `SSN_VOICE` to `off` in `wrangler.jsonc` and deploy the worker; the rest of the campus carries on |
+| replace the voice key | make a new TURN key, set both secrets as in step 6, join a call to check, and delete the old key in the dashboard two hours later, when the last way through it has run out. Nobody can join between setting the first half and the second |
+| turn the shared campus off | set `SSN_LIVE_URL` to nothing where the site is hosted, and redeploy the site |
+| see how near the free plan's limits are | Cloudflare's dashboard: Workers for requests, Realtime for the voice traffic |
+
 ## Chat
 
 - Nothing said is stored or logged. A line is passed on and forgotten; the campus keeps only which visitor said each of the last 200 lines, for reports.
