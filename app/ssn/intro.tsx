@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { nameOf } from '@/lib/ssn-live/protocol'
 import { savedCalled, savedName, saveCalled } from '@/lib/ssn-world/my-name'
 import { coveredBy } from './social-read'
+import { campusGuideUrl } from '@/lib/site'
 import { savedStart, startLabel, STARTS, type StartId } from './start'
 import { focus } from './ui'
 
@@ -162,6 +163,10 @@ export function Intro({ state, fell, step, friends, eager, you, onChange, onWalk
                 <p>today you are: {you || '\u00a0'}</p>
                 <button type="button" onClick={onChange} aria-label="change what you look like" className={`min-h-11 shrink-0 touch-manipulation px-2 text-[#ffcf4a] underline underline-offset-2 ${focus}`}>change</button>
               </div>
+              {/* The first thing to go when there is no height for it: the menu has it too. */}
+              <p className={`text-xs leading-snug text-white/80 [@media(max-height:640px)]:hidden ${tight ? 'hidden' : ''}`}>
+                went here too?<a href={campusGuideUrl} target="_blank" rel="noopener" className={`inline-flex min-h-11 touch-manipulation items-center px-2 text-[#ffcf4a] underline underline-offset-2 ${focus}`}>help build it</a>
+              </p>
             </div>
           )}
           {state === 'none' && (

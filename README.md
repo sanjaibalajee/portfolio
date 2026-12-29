@@ -64,6 +64,10 @@ Trigger.dev's production `INGEST_URL` must also be `https://www.sanjaibalajee.co
 
 See [the deployment guide](docs/deployment.md) for the remaining hosting steps.
 
+## Campus
+
+`/ssn` is a walkable model of SSN College of Engineering. If you know the place, come and help build it: [CONTRIBUTING.md](CONTRIBUTING.md) has jobs with and without code, and how to run it. The multiplayer server is described in [workers/ssn/README.md](workers/ssn/README.md).
+
 ## Party games
 
 Run `npm run dev:all` to start the portfolio and local multiplayer server, then open `/party`. Engineering notes, rules, validation, and Cloudflare deployment steps are in [docs/party/README.md](docs/party/README.md).

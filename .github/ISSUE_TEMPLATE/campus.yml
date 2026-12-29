@@ -1,0 +1,31 @@
+name: Something on the campus
+description: Wrong, missing or broken at /ssn
+title: 'campus: '
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is it?
+      options:
+        - Something is wrong or in the wrong place
+        - Something is missing
+        - It broke
+        - An idea
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: Tell us
+      description: For something in the wrong place, say where it really is, by what it is next to.
+      placeholder: the xerox shop is next to...
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: If it broke, what were you on?
+      placeholder: redmi note 12, chrome
+  - type: markdown
+    attributes:
+      value: Issues are public. Please don't name anyone, and send only photos you took yourself with nobody recognisable in them.

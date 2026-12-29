@@ -24,6 +24,7 @@ export const ACTIONS = {
   photo: { name: 'take a photo', note: 'hides the buttons so you can frame it, then saves a picture' },
   share: { name: 'copy a link', note: 'send it to a friend. they land on this campus, beside you' },
   overview: { name: 'back to the start', note: 'a look from above, then walk in again wherever you like' },
+  build: { name: 'help build it', note: 'something missing or wrong? come and fix it on github' },
 } satisfies Record<string, Words>
 
 /**

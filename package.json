@@ -16,7 +16,7 @@
     "dev:ssn": "node --import tsx scripts/ssn/live-server.ts",
     "dev:all": "node --import tsx scripts/party/dev.ts",
     "test:party": "node --import tsx --test tests/party/*.test.ts",
-    "test:ssn": "node --import tsx --test tests/ssn/*.test.ts",
+    "test:ssn": "node --import tsx --test tests/ssn*/*.test.ts",
     "load:ssn": "node --import tsx tests/ssn/load.ts",
     "ssn:worker:dev": "wrangler dev --config workers/ssn/wrangler.jsonc --port 8788",
     "ssn:worker:check": "tsc -p workers/ssn/tsconfig.json && wrangler deploy --dry-run --config workers/ssn/wrangler.jsonc",
