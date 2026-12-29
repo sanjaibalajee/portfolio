@@ -158,11 +158,11 @@ test('when the month is spent the call ends for everybody', () => {
 
 test('voices fade with distance, and friends never quite lose each other', () => {
   assert.equal(loudness(3, false), 1)
-  assert.equal(loudness(40, false), 0)
+  assert.equal(loudness(100, false), 0)
   assert.equal(loudness(null, false), 0)
-  assert.ok(loudness(10, false) > loudness(20, false) && loudness(20, false) > loudness(35, false))
+  assert.ok(loudness(10, false) > loudness(20, false) && loudness(20, false) > loudness(35, false) && loudness(40, false) > 0.4)
   assert.ok(loudness(900, true) > 0.2 && loudness(null, true) > 0.2 && loudness(3, true) === 1)
-  assert.ok(!inReach(45, false) && inReach(45, false, true) && !inReach(60, false, true) && inReach(null, true) && !inReach(null, false, true))
+  assert.ok(inReach(95, false) && !inReach(110, false) && inReach(110, false, true) && !inReach(125, false, true) && inReach(null, true) && !inReach(null, false, true))
   assert.equal(apart({ where: 0, at: { x: 0, z: 0 } }, { where: 2, at: { x: 0, z: 0 } }), null)
 })
 

@@ -59,7 +59,7 @@ export function VoicePanel({ world, social, company }: { world: World; social: S
     <div>
       {status === 'off' ? (
         <>
-          <p>{friends ? 'talk to your friends, wherever they are on campus. they get louder as you walk up.' : 'talk to whoever is standing near you. they get louder as you walk up, and past forty metres they are gone.'}</p>
+          <p>{friends ? 'talk to your friends, wherever they are on campus. they get louder as you walk up.' : 'talk to whoever is standing near you. they get louder as you walk up, and past a hundred metres they are gone.'}</p>
           <p className="mt-2 text-white/75">{friends ? 'only people with your link can join.' : 'these are strangers, and nobody checks what is said. no numbers, no addresses, and leave if it isn\'t nice.'}</p>
           <button type="button" className={`mt-4 w-full ${button.main}`} onClick={() => joinCall(world, social, true)}>join and talk</button>
           <button type="button" className={`mt-2 w-full ${button.quiet}`} onClick={() => joinCall(world, social, false)}>just listen</button>

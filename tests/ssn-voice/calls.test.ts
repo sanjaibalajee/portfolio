@@ -200,6 +200,21 @@ test('strangers are rung as they come near and hung up on as they go, and friend
   }
 })
 
+test('a call that gets nowhere from far off is rung afresh once they have come closer', async () => {
+  const { join, world } = campus()
+  const [a, b] = [join(1), join(2, 95)]
+  world.lose = true
+  a.voice.join()
+  b.voice.join()
+  await until(() => world.signals > 0)
+  await wait(3200)
+  assert.equal(a.voice.reaches(2), false)
+  world.lose = false
+  b.person.at.x = 8
+  await until(() => a.voice.reaches(2) && b.voice.reaches(1), 1000)
+  stopAll(a, b)
+})
+
 test('nothing is sent to a stranger too far off to hear it, and the campus is told only when the mic changes', async () => {
   Phone.all = []
   const { join } = campus()
@@ -210,7 +225,7 @@ test('nothing is sent to a stranger too far off to hear it, and the campus is to
   a.voice.latch(true)
   const sending = () => Phone.all.filter(({ sender, closed }) => sender.track && !closed).length
   await until(() => sending() === 1)
-  b.person.at.x = 48
+  b.person.at.x = 110
   await until(() => sending() === 0)
   assert.ok(a.voice.reaches(2) && a.voice.micOn, 'the line and the mic stay as they were')
   b.person.at.x = 20
