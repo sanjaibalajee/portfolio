@@ -13,6 +13,8 @@ import { campusGuideUrl, githubUrl } from '@/lib/site'
 import type { Target } from './arrive'
 import { shut } from './dialogs'
 import { scoreText } from './format'
+import { goFull, leaveFull, saveFull } from './full'
+import { useFull, useFullWay } from './full-button'
 import { HandlingSettings } from './handling'
 import { printOf } from './hands'
 import { useHands } from './keys'
@@ -142,6 +144,16 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
       {children}
     </section>
   )
+}
+
+/** The whole screen, for as long as they stay and each time they come back. */
+function FullSetting({ touch }: { touch: boolean }) {
+  const [way, full] = [useFullWay(), useFull()]
+  if (way !== 'ask') return null
+  return <Toggle label="full screen" note={touch ? 'puts the browser\'s bars away, now and whenever you walk in' : 'puts the browser\'s bars away'} checked={full} onChange={on => {
+    saveFull(on)
+    void (on ? goFull() : leaveFull())
+  }} />
 }
 
 function Help({ touch }: { touch: boolean }) {
@@ -292,6 +304,7 @@ export function Panel(props: PanelProps) {
             </Group>
             <Group title="picture">
               <div className="grid gap-5">
+                <FullSetting touch={touch} />
                 <Choice name="view" label="view" hint="where the camera sits. the view button changes it too" options={VIEWS} names={VIEW_NAMES} notes={VIEW_NOTES} value={view} onChange={props.onView} />
                 <Choice name="quality" label="picture quality" hint="changing this rebuilds the campus around you, and ends a semester in progress" options={QUALITIES} names={QUALITY_NAMES} notes={QUALITY_NOTES} value={quality} onChange={onQuality} />
                 {props.calm !== null && <Toggle label="battery saver" note="draws 30 pictures a second instead of 60, so the device stays cooler" checked={props.calm} onChange={props.onCalm} />}

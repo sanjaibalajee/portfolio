@@ -41,7 +41,7 @@ export function MiniMap({ world, campus, ticker, onOpen }: MapProps & { onOpen: 
   }, 90)
   return (
     <button type="button" aria-label="open the full map" aria-keyshortcuts="M" title="map (m)" onClick={onOpen}
-      className={`pointer-events-auto relative block size-[min(7rem,112px)] touch-manipulation rounded-xl shadow-[0_2px_12px_rgb(0_0_0/.3)] md:size-[160px] [@media(max-height:480px)]:size-[112px] ${focus}`}>
+      className={`pointer-events-auto relative block size-[min(7rem,112px)] touch-manipulation rounded-xl shadow-[0_2px_12px_rgb(0_0_0/.3)] md:size-[160px] [@media(max-height:480px)]:size-[112px] [@media(max-height:310px)]:size-[88px]! ${focus}`}>
       <canvas ref={canvas} aria-hidden="true" className="h-full w-full rounded-xl border border-white/25" />
       <span className="absolute bottom-0 left-5"><Cap id="map" /></span>
       <span aria-hidden="true" className="absolute left-1/2 top-1 -translate-x-1/2 text-[10px] font-semibold leading-none text-white [text-shadow:0_0_3px_#000]">n</span>
