@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { EDGE } from './games-bots'
-import { PRIX, ROUND_FLAGS, spotAt } from './games-prix'
+import { along, BENDS, beside, holds, LAP, PACE, PRIX, ROUND_FLAGS, spotAt } from './games-prix'
 import { FLAG, has, isBot, type Round, type Row } from './games-round'
 import { carrierOf, COURSE, decoys, FLAGS, START, timetable, Troop, type Land } from './games-rules'
 import { RINGS, type Ring, type Scene, type Thing } from './games-scene'
@@ -23,9 +23,23 @@ type Looking = {
 const GUISES: readonly Thing[] = ['bin', 'hedge', 'stone ball']
 /** What each game will want drawn, so it can be made while people are still gathering. */
 export const NEEDS: Record<Round['game'], readonly Thing[]> = {
-  lock: ['arrow', 'lock'], hide: [...GUISES, 'arrow'], race: ['flag', 'arrow'], panic: ['arrow'], dance: [], monkey: ['monkey', 'snack', 'arrow'], prix: ['flag', 'arch', 'arrow'],
+  lock: ['arrow', 'lock'], hide: [...GUISES, 'arrow'], race: ['flag', 'arrow'], panic: ['arrow'], dance: [], monkey: ['monkey', 'snack', 'arrow'], prix: ['flag', 'arch', 'arrow', 'way on', 'slow down', 'left bend', 'right bend'],
 }
 const MARKER = 4.4
+/** Where the arch stands. */
+const LINE = spotAt(0)
+/** The arrows on the road: how far apart, and how many of them are ahead of you at once. */
+const APART = LAP / Math.round(LAP / 9)
+const ARROWS = 9
+/** The boards at the bends, on the outside, each turned to whoever is coming. */
+const BOARDS = BENDS.flatMap(({ from, to, turn }) => {
+  const count = Math.max(1, Math.round((to - from) / 7))
+  return Array.from({ length: count + 1 }, (_, i) => {
+    const at = from + ((to - from) * i) / count
+    const [x, z] = beside(at, Math.sign(turn) * 6.2)
+    return { x, z, yaw: spotAt(at - 12).yaw, thing: turn > 0 ? 'left bend' as const : 'right bend' as const }
+  })
+})
 
 /** What the games look like from here. Rules and scores live elsewhere: this only reads them. */
 export function createLook({ stage, scene, land, now, me, placeOf, nameOf, troop }: Looking) {
@@ -118,8 +132,16 @@ export function createLook({ stage, scene, land, now, me, placeOf, nameOf, troop
   const nextOf = (own: Row | null) => (own && !has(own, FLAG.done) ? own.a : -1)
   const drawPrix = (own: Row | null) => {
     const next = nextOf(own)
-    const { x, z, yaw } = spotAt(0)
+    const { x, z, yaw } = LINE
     if (Math.hypot(x - player.position.x, z - player.position.z) < 260) scene.put('arch', x, height(x, z), z, yaw)
+    for (const { x, z, yaw, thing } of BOARDS) if (Math.hypot(x - player.position.x, z - player.position.z) < 150 && !stage.ground.blocked(x, z)) scene.put(thing, x, height(x, z), z, yaw)
+    if (next >= 0) {
+      const first = Math.ceil((along(player.position.x, player.position.z) + 5) / APART)
+      for (let i = first; i < first + ARROWS; i++) {
+        const { x, z, yaw } = spotAt(i * APART)
+        scene.put(holds(i * APART) < PACE.alone - 1.5 ? 'slow down' : 'way on', x, height(x, z) + 0.07, z, yaw)
+      }
+    }
     drawFlags(ROUND_FLAGS, ROUND_FLAGS[ROUND_FLAGS.length - 1], next < 0 ? -1 : next % ROUND_FLAGS.length, next === PRIX.length - 1, true)
   }
   const drawPanic = (round: Round, own: Row | null) => {

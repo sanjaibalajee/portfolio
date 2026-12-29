@@ -1,65 +1,10 @@
 /** A connection that drops for a moment in the middle of a game. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { unpackAvatar } from "../../lib/ssn-live/avatar";
-import type { Person, Social } from "../../lib/ssn-live/social";
-import { createLink } from "../../lib/ssn-world/games-link";
-import { newBot } from "../../lib/ssn-world/games-bots";
 import { FLAG } from "../../lib/ssn-world/games-round";
-import { Session } from "../../lib/ssn-world/games-session";
-import { LAND } from "./crowd";
+import { party } from "./lines";
 
-/** Two pages with one shelf between them, whose lines can be cut. */
-function pair() {
-  let now = 1_800_000_000_000;
-  const shelf = new Map<number, Uint8Array>();
-  const seats = [4, 9].map(name => ({ name, on: true, changed: [] as (() => void)[], heard: [] as ((key: number, bytes: Uint8Array, from: number) => void)[] }));
-  type Seat = (typeof seats)[number];
-  const person = (seat: Seat, me: boolean): Person => ({ id: seat.name + 1, ref: seat.name + 1, name: "", avatar: unpackAvatar(0), at: { x: 1, z: 1 }, where: "campus", me, closed: false });
-  const tellAll = () => seats.forEach(seat => seat.changed.forEach(changed => changed()));
-  const pages = seats.map(seat => {
-    const social = {
-      get together() { return seat.on; },
-      now: () => now,
-      people: () => seats.filter(each => each === seat || (seat.on && each.on)).map(each => person(each, each === seat)),
-      onPeople: (listener: () => void) => (seat.changed.push(listener), () => {}),
-      onNudge: () => () => {},
-      onShelf: (listener: (typeof seat.heard)[number]) => (seat.heard.push(listener), () => {}),
-      shelf: (key: number) => shelf.get(key) ?? null,
-      setShelf(key: number, bytes: Uint8Array) {
-        if (!seat.on) return "sent";
-        shelf.set(key, bytes);
-        for (const other of seats) if (other !== seat && other.on) other.heard.forEach(listener => listener(key, bytes, seat.name + 1));
-        return "sent";
-      },
-    } as unknown as Social;
-    const connection = createLink(() => social, () => now);
-    const session = new Session(connection.link, LAND, () => false);
-    connection.refresh(false);
-    const cut = (on: boolean) => {
-      seat.on = on;
-      tellAll();
-    };
-    return { connection, session, cut, start(run: () => boolean) {
-      connection.refresh(false, true);
-      const started = run();
-      connection.refresh(started);
-      return started;
-    } };
-  });
-  const body = newBot(5, 5);
-  const run = (seconds: number, each = () => {}) => {
-    for (let t = 0; t < seconds; t += 0.05) {
-      now += 50;
-      for (const { connection, session } of pages) {
-        connection.refresh(!!session.round && session.round.phase !== "end");
-        session.step(0.05, () => body);
-      }
-      each();
-    }
-  };
-  return { pages, run };
-}
+const pair = () => party([4, 9]);
 
 for (const who of [0, 1]) {
   test(`${who ? "a player" : "the one keeping score"} loses the line for two seconds and the game stays`, () => {

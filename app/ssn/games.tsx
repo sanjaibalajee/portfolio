@@ -64,9 +64,9 @@ function Play({ world, close }: SheetProps) {
               <button type="button" onClick={off(() => games.answer(true))} className={`${button.main} shrink-0 px-4`}>play</button>
             </div>
           )}
-          {offers.map(({ game, title, from, round, people, left }) => (
+          {offers.map(({ game, title, from, round, people, gathering, left }) => (
             <div key={`${game} ${round}`} className="flex items-center gap-3 border-t border-white/10 py-2.5 first:border-t-0">
-              <p className="min-w-0 flex-1 leading-snug">{title}, with {from}<span className="block text-xs text-white/65 tabular-nums">{people} in · {left === null ? 'just started, not too late' : `starts in ${left} s`}</span></p>
+              <p className="min-w-0 flex-1 leading-snug">{title}, with {from}<span className="block text-xs text-white/65 tabular-nums">{people} in · {left !== null ? `starts in ${left} s` : gathering ? 'starts when they say so' : 'just started, not too late'}</span></p>
               <button type="button" aria-label={`join ${title}`} onClick={off(() => {
                 const open = games.session.open.find(each => each.id === round && each.game === game)
                 if (open) games.join(open)

@@ -22,7 +22,7 @@ const MOVES = ['sway', 'clap', 'spin'] as const
 const STEP_KEYS = ['step-1', 'step-2', 'step-3'] as const
 const GUISE_KEYS = ['guise-1', 'guise-2', 'guise-3'] as const
 
-type Bar = Pick<GameView, 'game' | 'title' | 'phase' | 'line' | 'people' | 'guise' | 'dancing'> & { pointing: boolean; covered: boolean }
+type Bar = Pick<GameView, 'game' | 'title' | 'phase' | 'line' | 'people' | 'guise' | 'dancing' | 'held'> & { pointing: boolean; covered: boolean }
 type End = Card & { me: number; names: string[]; race: string | null }
 
 /** The dance: steps come down three lanes, and the line is now. Moved by hand every frame, without React. */
@@ -115,7 +115,7 @@ function EndCard({ end, onAgain, onClose }: { end: End; onAgain: () => void; onC
 }
 
 function Invited({ invite, onAnswer }: { invite: Invite; onAnswer: (yes: boolean) => void }) {
-  const { game, from, title, round, people, left } = invite
+  const { game, from, title, round, people, gathering, left } = invite
   const act = (yes: boolean) => (event: React.MouseEvent<HTMLElement>) => {
     letGo(event)
     onAnswer(yes)
@@ -123,7 +123,7 @@ function Invited({ invite, onAnswer }: { invite: Invite; onAnswer: (yes: boolean
   return (
     <section aria-label="an invitation" className={`pointer-events-auto w-full max-w-88 rounded-xl p-3 text-sm ${glass}`}>
       <p role="status" className="leading-snug"><span className="font-semibold">{from}</span> {round !== null ? `is starting ${title}` : game === 'race' ? 'would like a race to the tower' : game === 'prix' ? 'would like a race round the clock tower' : `would like a game of ${title}`}</p>
-      {round !== null && <p className="mt-0.5 text-xs text-white/75 tabular-nums">{people} in{left !== null && ` · starts in ${left} s`}</p>}
+      {round !== null && <p className="mt-0.5 text-xs text-white/75 tabular-nums">{people} in{left !== null ? ` · starts in ${left} s` : gathering && ' · starts when they say so'}</p>}
       <div className="mt-2.5 grid grid-cols-2 gap-2">
         <button type="button" onClick={act(true)} aria-keyshortcuts="Y" className={`${button.main} px-2!`}>{round === null ? 'play' : 'join'} <CapInline id="accept" dark /></button>
         <button type="button" onClick={act(false)} aria-keyshortcuts="X" className={`${button.quiet} px-2!`}>not now <CapInline id="decline" /></button>
@@ -156,10 +156,10 @@ export function GamesHud({ world, ticker }: { world: World; ticker: Ticker }) {
     const view = games.view()
     target.current = view?.target ?? null
     const covered = !!view && view.covered > 0
-    const now = view ? `${view.game} ${view.phase} ${view.line} ${view.guise} ${view.dancing} ${!!view.target} ${covered}` : ''
+    const now = view ? `${view.game} ${view.phase} ${view.line} ${view.guise} ${view.dancing} ${!!view.target} ${covered} ${view.held}` : ''
     if (now !== last.current.bar) {
       last.current.bar = now
-      setBar(view && { game: view.game, title: view.title, phase: view.phase, line: view.line, people: view.people, guise: view.guise, dancing: view.dancing, pointing: !!view.target, covered })
+      setBar(view && { game: view.game, title: view.title, phase: view.phase, line: view.line, people: view.people, guise: view.guise, dancing: view.dancing, held: view.held, pointing: !!view.target, covered })
     }
     if (view) {
       const seconds = String(Math.ceil(view.left))
@@ -172,7 +172,7 @@ export function GamesHud({ world, ticker }: { world: World; ticker: Ticker }) {
     if (session.over !== over.current.round) over.current = { round: session.over, card: session.card }
     const { card } = over.current
     // Somebody else may have pressed it first.
-    const next = card ? games.offers().find(offer => offer.game === session.over?.game && offer.left !== null) : undefined
+    const next = card ? games.offers().find(offer => offer.game === session.over?.game && offer.gathering) : undefined
     const ending = card && !view ? `${session.over?.id} ${next?.from}` : ''
     if (ending !== last.current.end) {
       last.current.end = ending
@@ -212,7 +212,7 @@ export function GamesHud({ world, ticker }: { world: World; ticker: Ticker }) {
                 <p className="text-xs text-white/75 [@media(max-width:480px),(max-height:480px)]:hidden">{bar.title}</p>
               </div>
               <p className="hidden min-w-0 flex-1 text-xs leading-tight text-white/75 [@media(max-width:480px),(max-height:480px)]:block">{bar.title}</p>
-              <p className="text-2xl font-semibold leading-none tabular-nums [@media(max-width:480px),(max-height:480px)]:text-xl"><span ref={clock} /><span className="text-xs font-normal opacity-70">s</span></p>
+              <p hidden={bar.held} className="text-2xl font-semibold leading-none tabular-nums [@media(max-width:480px),(max-height:480px)]:text-xl"><span ref={clock} /><span className="text-xs font-normal opacity-70">s</span></p>
               <button type="button" onClick={event => {
                 letGo(event)
                 games.out()

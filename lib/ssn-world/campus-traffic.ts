@@ -13,6 +13,8 @@ import { createVehicle, SIZE, type Fleet, type Kind, type Vehicle } from './vehi
 const EVERY = 240
 /** How long a bus takes from the far end of the highway to the college road, about. */
 const APPROACH = 55
+/** Nothing appears closer than this to somebody on a road that has just been opened, in metres. */
+const ROOM = 40
 const YELLOW = '#e9ab1c'
 
 type Role = 'shuttle' | 'commuter' | 'faculty' | 'errand' | 'tanker' | 'rider'
@@ -106,6 +108,8 @@ export function createCampusTraffic(stage: Stage, fleet: Pick<Fleet, 'show' | 'p
   let turn = 0
   /** For a race: nobody drives, though whoever is parked stays parked. */
   let closed = false
+  /** The road is just open again, with somebody quite possibly sitting on it. */
+  let opening = false
 
   const add = (role: Role, kind: Kind, body: string, second: string, place = 0, way = '') => {
     const mover: Mover = {
@@ -155,6 +159,11 @@ export function createCampusTraffic(stage: Stage, fleet: Pick<Fleet, 'show' | 'p
   /** Put somebody straight on their journey, or in their place, as if they had been here all along. */
   const drop = (mover: Mover, errand: Errand | null, s: number) => {
     if (!errand) return false
+    if (opening && s < errand.track.length) {
+      const i = Math.min(errand.track.count - 1, Math.round(s))
+      const { x, z } = stage.player.position
+      if (Math.hypot(errand.track.x[i] - x, errand.track.z[i] - z) < ROOM) return false
+    }
     assign(mover, errand, s)
     if (!road.admit(mover.who)) return false
     mover.state = 'driving'
@@ -195,7 +204,8 @@ export function createCampusTraffic(stage: Stage, fleet: Pick<Fleet, 'show' | 'p
         const seconds = now - (trip - bus++) * EVERY - APPROACH
         if (errand && between(hour, DAY.shuttle) && seconds > 0) {
           const s = reachedIn(errand.track, seconds)
-          if (s < errand.track.length - 130) drop(mover, errand, s)
+          // Only ever further on when somebody is in the way there.
+          for (let on = s; on < errand.track.length - 130 && on < s + 4 * ROOM && mover.state === 'away'; on += opening ? ROOM : Infinity) drop(mover, errand, on)
         }
       } else if (role === 'errand' && between(hour, DAY.errand)) {
         const errand = journeyOf(mover, false)
@@ -203,6 +213,8 @@ export function createCampusTraffic(stage: Stage, fleet: Pick<Fleet, 'show' | 'p
       }
       if (mover.state === 'away') mover.idle = role === 'rider' ? 5 + next() * 60 : 3 + next() * 50
     }
+    // The one that should be coming down the highway now hasn't been sent: let it be.
+    if (now - trip * EVERY < APPROACH) trip--
   }
 
   /** Is it time for this one to set out from the highway? */
@@ -464,7 +476,9 @@ export function createCampusTraffic(stage: Stage, fleet: Pick<Fleet, 'show' | 'p
     close(on: boolean) {
       if (closed === on) return
       closed = on
+      opening = !on
       if (movers.length) reset()
+      opening = false
     },
     update(delta: number, things: readonly Thing[]) {
       if (!movers.length) {

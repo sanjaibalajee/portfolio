@@ -1,3 +1,4 @@
+import { isComputer } from '../ssn-world/sound-away'
 import * as THREE from 'three'
 import { indoors } from '../ssn-world/interior-room'
 import { saveCalled, savedCalled, spare } from '../ssn-world/my-name'
@@ -7,7 +8,7 @@ import { createCompany, type Member } from './company'
 import { take } from './limits'
 import { readCalled } from './names'
 import {
-  AVOID_MOST, believable, BELIEVABLE, CAMPUS_CODE, campusCode, CLOSE, isParty, MY_ROOM, PING_EVERY, nameOf, readName, RIDES, SEEN_EVERY, SEND_EVERY, SETTLE, shownName, spareCampus, VERSION,
+  AVOID_MOST, believable, BELIEVABLE, CAMPUS_CODE, campusCode, CLOSE, isParty, MY_ROOM, PING_EVERY, nameOf, readName, RIDES, SEEN_EVERY, SEND_EVERY, TICK_EVERY, SETTLE, shownName, spareCampus, VERSION,
   type Board, type Score,
 } from './protocol'
 import type { Social } from './social'
@@ -31,8 +32,10 @@ export type Live = System & {
 
 /** Others are drawn this far in the past, so there is usually an update on either side to move between. */
 const BEHIND = 200
-/** A tab left in the background this long gives up its place. */
+/** A tab left in the background this long gives up its place: a phone soon, but people at a computer look at something else and come back. */
 const HIDDEN_FOR = 30_000
+const HIDDEN_AT_A_DESK = 300_000
+const hiddenFor = () => (isComputer() ? HIDDEN_AT_A_DESK : HIDDEN_FOR)
 /** How often to check the line, how long it may be silent, and how long when there is reason to doubt it. */
 const CHECK_EVERY = 4000
 const SILENT_FOR = 20_000
@@ -681,11 +684,11 @@ export function createLive(stage: Stage, endpoint: string): Live {
     if (!hidden()) return wake()
     rest()
     clearTimeout(hiding)
-    hiding = setTimeout(onHidden, HIDDEN_FOR)
+    hiding = setTimeout(onHidden, hiddenFor())
   }
   /** Somebody who is only listening to their friends is still here. */
   const onHidden = () => {
-    if (company.talking) hiding = setTimeout(onHidden, HIDDEN_FOR)
+    if (company.talking) hiding = setTimeout(onHidden, hiddenFor())
     else onLeave()
   }
   const onLeave = () => server && drop('lost')
@@ -731,9 +734,12 @@ export function createLive(stage: Stage, endpoint: string): Live {
         askTheTime()
         handIn()
         const at = local() - lag - BEHIND
+        // The way here is known from the clock, and the way there takes about as long. In between it waits for the server's next round.
+        const old = (BEHIND + TICK_EVERY / 2 + 2 * Math.max(0, Math.min(250, clock.now() - local() + lag))) / 1000
         for (const other of others.values()) {
           other.track.follow(at, delta)
           show(other)
+          if (remotes.has(other.remote.id)) stage.foresee?.(other.remote, old, delta)
         }
       } catch {
         ended(0)

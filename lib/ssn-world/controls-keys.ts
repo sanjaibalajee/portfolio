@@ -73,7 +73,7 @@ export const KEYS = [
   row('stop', ['KeyX'], 'leave a ride, a seat, a room or a match', 'busy', 'doing', { pad: 1 }),
 
   row('strike', ['Space'], 'swing, shoot or hit. hold it for a harder kick', 'sport', 'in a game', { pad: 0 }),
-  row('leave', ['KeyX'], 'leave the game', 'game', 'in a game'),
+  row('leave', ['KeyX'], 'leave the game', 'game', 'in a game', { pad: 1 }),
   row('guise-1', ['KeyJ'], 'hide as the first thing', 'hide', 'in a game'),
   row('guise-2', ['KeyK'], 'the second', 'hide', 'in a game'),
   row('guise-3', ['KeyL'], 'the third', 'hide', 'in a game'),

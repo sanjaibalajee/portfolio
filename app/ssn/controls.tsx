@@ -239,7 +239,7 @@ function Hints({ doing, race }: { doing: Doing; race: ReturnType<typeof racing> 
     return () => clearTimeout(timer)
   }, [])
   // Scooters in a race are always flat out: there is nothing to hold down.
-  const hints = HINTS[doing]?.filter(([id]) => race !== 'prix' || id !== 'run').map((hint): [KeyId, string] => (race && hint[0] === 'stop' ? ['leave', 'leave the race'] : hint))
+  const hints = HINTS[doing]?.filter(([id]) => race !== 'prix' || doing !== 'ride' || id !== 'run').map((hint): [KeyId, string] => (race && hint[0] === 'stop' ? ['leave', 'leave the race'] : hint))
   if (!hints) return null
   return (
     <ul data-hints className={`${ROOMY} pointer-events-none absolute bottom-[calc(var(--bottom)+12px)] left-[var(--left)] grid gap-1.5 rounded-xl bg-[#0f1418]/70 p-3 text-xs transition-opacity duration-700 ${on ? 'opacity-100' : 'opacity-0'}`}>

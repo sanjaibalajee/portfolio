@@ -59,6 +59,18 @@ const arch = () => merged([
   ...[-1, 1].flatMap(side => [tinted(new THREE.CylinderGeometry(0.09, 0.11, 5.6, 8).translate(side * 5.4, 2.8, 0), '#e9e6dc'), tinted(new THREE.CylinderGeometry(0.3, 0.36, 0.16, 8).translate(side * 5.4, 0.08, 0), '#b5402f')]),
   ...Array.from({ length: 36 }, (_, i) => block((i + Math.floor(i / 18)) % 2 ? '#f4f1e8' : '#1c1d1f', 0.6, 0.5, 0.08, (i % 18) * 0.6 - 5.1, 4.55 + Math.floor(i / 18) * 0.5, 0)),
 ])
+/** Painted on the road, pointing the way it goes. Faces -z, and lies flat. */
+const chevron = (colour: string) => () => merged([-1, 1].map(side => {
+  const spots = [0, 0, -2.4, side * 1.25, 0, 0.9, side * 1.25, 0, 2.5, 0, 0, -0.8]
+  const order = side > 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]
+  const points = order.flatMap(i => spots.slice(i * 3, i * 3 + 3))
+  return tinted(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3)).setAttribute('normal', new THREE.Float32BufferAttribute(order.flatMap(() => [0, 1, 0]), 3)), colour)
+}))
+/** The board on the outside of a bend, seen by whoever is riding towards -z. `side` is the way its arrows point: -1 is left. */
+const board = (side: number) => () => merged([
+  ...[-0.75, 0.75].map(x => tinted(new THREE.CylinderGeometry(0.04, 0.04, 1.5, 5).translate(x, 0.75, 0), '#c9d0d4')), block('#c8322b', 2.3, 0.95, 0.06, 0, 1.5, 0),
+  ...[-0.7, 0, 0.7].flatMap(x => [-1, 1].map(up => tinted(new THREE.BoxGeometry(0.5, 0.17, 0.02).rotateZ(side * up * -0.85).translate(x, 1.5 + up * 0.17, 0.045), '#fbf7ea'))),
+])
 const snack = () => merged([
   tinted(new THREE.ConeGeometry(0.1, 0.32, 8).rotateX(Math.PI).translate(0, 0, 0), '#c98a3f'),
   ball('#f6e3d3', 0.13, 0.11, 0.13, 0, 0.19, 0), ball('#e58fa8', 0.1, 0.09, 0.1, 0, 0.32, 0), ball('#c62f2f', 0.03, 0.03, 0.03, 0, 0.42, 0, 5),
@@ -127,9 +139,12 @@ function chalk(stage: Stage, room: number) {
 
 const SETS = {
   bin: { shape: DISGUISES.bin, room: 20 }, hedge: { shape: DISGUISES.hedge, room: 20 }, 'stone ball': { shape: DISGUISES.ball, room: 20 },
-  lock: { shape: padlock, room: 8 }, arrow: { shape: pointer, room: 4 }, flag: { shape: flag, room: 24 }, arch: { shape: arch, room: 1 }, snack: { shape: snack, room: 1 }, monkey: { shape: macaque, room: 8 },
+  lock: { shape: padlock, room: 8 }, arrow: { shape: pointer, room: 4 }, flag: { shape: flag, room: 24 }, arch: { shape: arch, room: 1 },
+  'way on': { shape: chevron('#ffd75e'), room: 14 }, 'slow down': { shape: chevron('#ff5a3c'), room: 14 }, 'left bend': { shape: board(-1), room: 16 }, 'right bend': { shape: board(1), room: 16 }, snack: { shape: snack, room: 1 }, monkey: { shape: macaque, room: 8 },
 }
 export type Thing = keyof typeof SETS
+/** Seen as well by night as by day, or they would be no use. */
+const BRIGHT: ReadonlySet<Thing> = new Set<Thing>(['way on', 'slow down', 'left bend', 'right bend'])
 
 export type Scene = ReturnType<typeof createScene>
 
@@ -139,6 +154,7 @@ export function createScene(stage: Stage) {
   group.name = 'games'
   stage.scene.add(group)
   const paint = carriedMaterial()
+  const bright = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
   const lines = chalk(stage, RINGS)
   group.add(lines.mesh)
   const sets = new Map<Thing, THREE.InstancedMesh>()
@@ -146,7 +162,7 @@ export function createScene(stage: Stage) {
     let mesh = sets.get(thing)
     if (!mesh) {
       const { shape, room } = SETS[thing]
-      mesh = new THREE.InstancedMesh(shape(), paint, room)
+      mesh = new THREE.InstancedMesh(shape(), BRIGHT.has(thing) ? bright : paint, room)
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
       mesh.frustumCulled = false
       mesh.castShadow = stage.tier !== 'low' && (thing === 'bin' || thing === 'hedge' || thing === 'stone ball' || thing === 'monkey')
@@ -190,6 +206,7 @@ export function createScene(stage: Stage) {
       }
       lines.mesh.material.dispose()
       paint.dispose()
+      bright.dispose()
     },
   }
 }

@@ -1,3 +1,4 @@
+import { quietAway } from './sound-away'
 import { ambientAt, GAP_MS, SETLIST, SONG_MS } from '../ssn-live/setlist'
 import type { Jukebox, Sent } from '../ssn-live/social'
 import { createWay } from './chatter'
@@ -110,7 +111,7 @@ function createEngine(stage: Stage): Engine {
 
   /** A touch or a return to the page is the browser's leave to make sound again, after a call or a long sleep. */
   const wake = () => {
-    if (hearing && !document.hidden) player.wake()
+    if (hearing && !quietAway()) player.wake()
   }
   const back = () => player.retry()
   const watch = (on: boolean) => {

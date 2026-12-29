@@ -1,5 +1,6 @@
 'use client'
 
+import { quietAway } from '@/lib/ssn-world/sound-away'
 import { useEffect, useRef, useState } from 'react'
 import { Mic, MicOff, Phone } from 'lucide-react'
 import type { World } from '@/lib/ssn-world'
@@ -25,10 +26,11 @@ export function VoiceBar({ world, ticker }: { world: World; ticker: Ticker }) {
       if (rowOf('talk').codes.includes(event.code)) voiceNow()?.hold(false)
     }
     const quiet = () => voiceNow()?.hold(false)
-    // Nobody should be heard by a campus they aren't looking at.
+    // A key let go of in another window is never heard of here. A mic left on stays on, on a computer: it says so on the tab. In a pocket it goes off.
     const away = () => {
       if (!document.hidden) return
       quiet()
+      if (!quietAway()) return
       voiceNow()?.latch(false)
     }
     window.addEventListener('keyup', letGoOfKey)

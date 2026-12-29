@@ -197,3 +197,21 @@ test('the engine tells the connection when you start and stop really listening, 
   assert.ok(heard.includes('+online') && heard.includes('+pointerdown') && heard.lastIndexOf('-online') > heard.lastIndexOf('+online'), 'listeners come off again')
   endEngine(stage)
 })
+
+test('a song goes on behind another window on a computer, and stops in a pocket', () => {
+  const page = globalThis.document as unknown as { hidden: boolean }
+  for (const mouse of [true, false]) {
+    Object.assign(globalThis, { matchMedia: () => ({ matches: mouse }) })
+    const player = fresh()
+    latest().raise('playing')
+    player.update(5000, 1, 0, 19000, 0.2)
+    assert.equal(latest().paused, false)
+    page.hidden = true
+    player.update(5200, 1, 0, 19000, 0.2)
+    player.update(5400, 1, 0, 19000, 0.2)
+    assert.equal(latest().paused, !mouse)
+    page.hidden = false
+    player.dispose()
+  }
+  Reflect.deleteProperty(globalThis, 'matchMedia')
+})
