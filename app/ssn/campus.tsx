@@ -42,13 +42,13 @@ import { canPace, chooseFrom, closeMenu, coinsOf, companyOf, dressWalker, menuOf
 import { copy, fetchCampus, fetchLand, judgePace, painted, watchFrames } from './safety'
 import { applySky, attempt, liveAddress, pickTier, probeGraphics, saveCalm, savedCalm, saveQuality, savedQuality, savedSound, saveSound, savesData, tooMuch, VIEW_NAMES, type Quality, type Sky } from './settings'
 import { Dock } from './shell'
-import { openChat, openVoice } from './social-read'
+import { openChat } from './social-read'
 import { joinFriend, saveStart, type StartId } from './start'
 import { Status } from './status'
 import { isTab } from './tabs'
 import { createTicker, useFrame } from './ticker'
 import { focus, glass, IconButton, letGo, ROOMY, ViewButton } from './ui'
-import { voiceNow } from './voice-now'
+import { TALK_EVENT } from './voice-now'
 import { Emotes } from './wheel'
 
 /** What can wait until the campus is up, in the order it is likely to be wanted. */
@@ -658,7 +658,7 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
     const { walker, quests } = world
     const actions: Partial<Record<KeyId, () => void>> = {
       act: () => act(world), stop: () => stop(world), view: () => look(), selfie, photo: startPhoto, 'save-photo': takePhoto, 'end-photo': () => setPhoto(false),
-      goto: () => open('goto'), map: () => open('map'), help: () => open('help'), chat: openChat, sound: toggleSound, talk: () => (voiceNow()?.status === 'on' ? voiceNow()?.hold(true) : openVoice()), link: share, emotes: () => setWheel(!wheel),
+      goto: () => open('goto'), map: () => open('map'), help: () => open('help'), chat: openChat, sound: toggleSound, talk: () => window.dispatchEvent(new Event(TALK_EVENT)), link: share, emotes: () => setWheel(!wheel),
       punch: () => world.blows.hit('punch'), kick: () => world.blows.hit('kick'),
       semester: attend, drop: () => (running ? quests.drop() : quests.dismiss()), onwards: () => walker.onwards(), 'mouse-look': () => walker.mouseLook(),
       menu() {

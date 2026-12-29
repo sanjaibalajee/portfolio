@@ -83,8 +83,8 @@ export const attempt = {
 export const savedCalm = () => recall('calm', savesData(), (value): value is boolean => typeof value === 'boolean')
 export const saveCalm = (calm: boolean) => remember('calm', calm)
 
-/** Whether sound was on when they last left it. Browsers want a tap first, so it only comes back on the way in. */
-export const savedSound = () => recall('sound', false, (value): value is boolean => typeof value === 'boolean')
+/** On, unless they turned it off. Browsers want a tap first, so it starts on the way in. */
+export const savedSound = () => recall('sound', true, (value): value is boolean => typeof value === 'boolean')
 export const saveSound = (on: boolean) => remember('sound', on)
 
 export function applySky(world: World, { when, rain }: Sky, instant = false) {

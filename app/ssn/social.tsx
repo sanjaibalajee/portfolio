@@ -318,10 +318,9 @@ function Friends({ social, company }: { social: Social; company: Company | null 
 export default function People({ world, social: live, close, open }: SheetProps) {
   const company = useMemo(() => circleOf(world), [world])
   const social = live ?? company?.social ?? null
-  const [tab, setTab] = useState<Tab>(asked.voice ? 'voice' : company?.unread || asked.chat ? 'chat' : 'here')
+  const [tab, setTab] = useState<Tab>(company?.unread || asked.chat ? 'chat' : 'here')
   const inside = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    asked.voice = false
     if (!asked.chat) return
     asked.chat = false
     // Once the dialog is up, which gives the focus to its first button.
