@@ -1,7 +1,7 @@
 /** Every message, as bytes. Shared by the browser and both servers. No DOM. */
 import { AVATAR_CODES, packAvatar, unpackAvatar } from './avatar'
 import type { Playing, Song } from './jukebox'
-import { BOARDS, CALLED_BYTES, EDGES, EMOTES, NAMES, PLACES_TO_BE, RIDES, SHELF_SIZE, SHELVES, TOP_SPEED, type Board } from './protocol'
+import { BOARDS, CALLED_BYTES, EDGES, EMOTES, NAMES, PLACES_TO_BE, RIDES, SHELF_SIZE, SHELVES, TOP_SPEED, type Board, type NoVoice } from './protocol'
 
 export type State = {
   x: number
@@ -53,6 +53,9 @@ export type GameView = {
 }
 export type JukeboxView = { playing: Playing | null; rest: { at: number; index: number }; queue: Song[]; skips: number; skipsNeeded: number }
 
+/** The way into the call: the relay's addresses and passwords, whether to go by nothing but the relay, and until when they work, by the server's clock. */
+export type Pass = { servers: { urls: string[]; username?: string; credential?: string }[]; relay: boolean; until: number }
+
 /** `who` in any message is a Person.id: the index of their name plus one, so it is the same on every page and after a reconnection. */
 export type FromClient =
   | { type: 'state'; state: State }
@@ -73,6 +76,10 @@ export type FromClient =
   | { type: 'play'; bytes: Uint8Array }
   | { type: 'result'; value: number }
   | { type: 'shelf'; key: number; bytes: Uint8Array }
+  /** Into the call or out of it. Nobody is in it who hasn't asked. */
+  | { type: 'voice'; on: boolean }
+  /** For one other person in the call, by their `ref`. What it says is between the two pages. */
+  | { type: 'signal'; ref: number; text: string }
 
 export type FromServer =
   | { type: 'hello'; now: number; slot: number; name: number; /** Your own, as in Arrival. */ ref: number; look: number; online: number; /** Index into CHAT_MODES. */ chat: number; people: Arrival[] }
@@ -88,6 +95,10 @@ export type FromServer =
   | { type: 'clock'; now: number; stamp: number }
   | { type: 'best'; slot: number; name: number; called: string; board: Board; value: number }
   | { type: 'bye'; code: number }
+  /** Everyone in the call, by `ref`. A server that has no voice never sends one. */
+  | { type: 'voices'; refs: number[] }
+  | { type: 'pass'; pass: Pass | null; /** When there is no pass. */ no: NoVoice }
+  | { type: 'signal'; ref: number; text: string }
 
 const STATE = 1
 const SCORE = 2
@@ -105,6 +116,8 @@ const RESULT = 13
 const SHELF = 14
 const NAME = 15
 const ACCUSE = 16
+const VOICE = 17
+export const SIGNAL = 18
 export const HELLO = 1
 const TICK = 2
 const CLOCK = 3
@@ -118,6 +131,9 @@ const PLAYED = 10
 const SILENCED = 11
 const SHELVED = 12
 const RENAMED = 13
+const VOICES = 14
+const PASS = 15
+const SIGNALLED = 16
 const SONG_ACTS: readonly SongAct[] = ['add', 'vote', 'remove', 'skip']
 const GAME_ACTS: readonly GameAct[] = ['open', 'join', 'leave', 'start']
 /** Bytes one player may pass to the others at a time. */
@@ -246,6 +262,25 @@ export function encodeAccuse(ref: number) {
   return bytes
 }
 
+export const encodeVoice = (on: boolean) => new Uint8Array([VOICE, Number(on)])
+
+const signal = (type: number, ref: number, text: string) => {
+  const head = new Uint8Array(5)
+  head[0] = type
+  viewOf(head).setUint32(1, ref)
+  return join(head, encoder.encode(text))
+}
+export const encodeSignal = (ref: number, text: string) => signal(SIGNAL, ref, text)
+export const encodeSignalled = (ref: number, text: string) => signal(SIGNALLED, ref, text)
+
+export function encodeVoices(refs: number[]) {
+  const bytes = new Uint8Array(1 + refs.length * 4)
+  bytes[0] = VOICES
+  refs.forEach((ref, i) => viewOf(bytes).setUint32(1 + i * 4, ref))
+  return bytes
+}
+export const encodePass = (pass: Pass | null, no: NoVoice = 'down') => join(new Uint8Array([PASS]), encoder.encode(JSON.stringify(pass ? { pass } : { no })))
+
 export const encodeNudge = (who: number, kind: number) => new Uint8Array([NUDGE, who >> 8, who & 255, kind])
 
 export function encodeSong(act: SongAct, track: number) {
@@ -360,6 +395,12 @@ function readSocial(bytes: Uint8Array, view: DataView): FromClient | null {
       return size === 5 ? { type: 'report', line: view.getUint32(1) } : null
     case ACCUSE:
       return size === 5 ? { type: 'accuse', ref: view.getUint32(1) } : null
+    case VOICE:
+      return size === 2 && bytes[1] < 2 ? { type: 'voice', on: bytes[1] === 1 } : null
+    case SIGNAL: {
+      const text = size > 5 ? readText(bytes.subarray(5)) : null
+      return text === null ? null : { type: 'signal', ref: view.getUint32(1), text }
+    }
     case NUDGE:
       return size === 4 ? { type: 'nudge', who: view.getUint16(1), kind: bytes[3] } : null
     case SONG: {
@@ -666,6 +707,14 @@ export function readServer(buffer: ArrayBuffer): FromServer | null {
         return { type: 'renamed', slot: view.getUint8(1), name: view.getUint16(2), called: unpackNames(buffer, 4, 1).names[0] }
       case SHELVED:
         return { type: 'shelf', key: view.getUint8(1), who: view.getUint16(2), bytes: new Uint8Array(buffer.slice(4)) }
+      case VOICES:
+        return { type: 'voices', refs: Array.from({ length: Math.floor((view.byteLength - 1) / 4) }, (_, i) => view.getUint32(1 + i * 4)) }
+      case PASS: {
+        const { pass = null, no = 'down' } = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 1))) as { pass?: Pass; no?: NoVoice }
+        return { type: 'pass', pass, no }
+      }
+      case SIGNALLED:
+        return { type: 'signal', ref: view.getUint32(1), text: new TextDecoder().decode(new Uint8Array(buffer, 5)) }
       case BYE:
         return { type: 'bye', code: view.getUint16(1) }
       case CLOCK:

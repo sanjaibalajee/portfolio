@@ -1,6 +1,9 @@
 /** Shared by the browser, the local server and the Cloudflare worker. No imports, no DOM. */
 
-/** Goes up whenever the bytes in wire.ts change. A page and a server that disagree leave each other alone. */
+/**
+ * Goes up whenever the bytes in wire.ts change. A page and a server that disagree leave each other alone.
+ * Not for a new kind of message that an old page can ignore and a new page only sends once the server has shown it knows it, as with voice.
+ */
 export const VERSION = 6
 
 /** Emotes are indexes into this list; there is room for 15 in wire.ts. The only free text anywhere is chat and the names people type, and that goes through manners.ts. */
@@ -128,6 +131,12 @@ export const REFUSED = 0xffff
 export const UNDONE = 0xfffd
 /** The largest message anyone may send, in bytes. */
 export const LARGEST = 640
+/** The same for the messages that set up a call, which carry more than anything else here. */
+export const SIGNAL_LARGEST = 8192
+/** Most people in the call on one campus. Every page there may be on the line to all of the others. */
+export const VOICE_SEATS = 16
+/** Why somebody isn't let into the call. */
+export type NoVoice = 'full' | 'muted' | 'spent' | 'later' | 'down'
 /** A score only counts from someone who has been here this long. */
 export const SETTLE = 15_000
 

@@ -1,4 +1,6 @@
 import type { Avatar } from './avatar'
+import type { NoVoice } from './protocol'
+import type { Pass } from './wire'
 
 /** What the page and the world can ask of the live connection beyond moving about. Implemented in client.ts. */
 
@@ -66,6 +68,21 @@ export type Game = {
 
 export type Sent = 'sent' | 'too fast' | 'not allowed' | 'muted' | 'alone'
 
+/** The campus's part in people talking out loud: who is in the call, and a way to reach them. The call itself is in voice.ts. */
+export type VoiceLine = {
+  /** Everyone in the call, by Person.ref, or null where there is no voice. */
+  readonly talkers: readonly number[] | null
+  /** Goes up with every new connection to a campus, which knows nothing of the last one. */
+  readonly visit: number
+  onChange(listener: () => void): () => void
+  /** Into the call or out of it. The answer to the first is a pass, or why not. */
+  set(on: boolean): void
+  onPass(listener: (pass: Pass | null, no: NoVoice) => void): () => void
+  /** To one other person in the call, by Person.ref. */
+  signal(ref: number, text: string): void
+  onSignal(listener: (ref: number, text: string) => void): () => void
+}
+
 export type Social = {
   /** False when playing solo. Everything below still works then, with only you in it. */
   readonly together: boolean
@@ -90,7 +107,8 @@ export type Social = {
   muted(): string[]
   /** Hides them, whatever happens, and says whether the report went out: 'too fast' after several in a row, 'alone' when nobody could be reached. It may be asked again. */
   report(line: Line): Sent
-  /** The same for the name they typed. 'not allowed' once they have left or go by a made-up one. */
+  readonly voice: VoiceLine
+  /** The same for the name they typed, or for what they say in the call. 'not allowed' once they have left, or have neither. */
   reportName(ref: number): Sent
 
   jukebox(): Jukebox

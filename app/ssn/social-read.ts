@@ -14,11 +14,17 @@ export const roomOf = (world: World) => {
   return Array.isArray(common?.pins) ? common : null
 }
 
-/** What a panel should open on: the chat box, or the name in the outfit panel. Read once by the panel it is meant for. */
-export const asked = { chat: false, name: false }
+/** What a panel should open on: the chat box, the call, or the name in the outfit panel. Read once by the panel it is meant for. */
+export const asked = { chat: false, name: false, voice: false }
 /** Opens the people panel with the cursor in the chat box: the enter key. */
 export function openChat() {
   asked.chat = true
+  window.dispatchEvent(new CustomEvent('ssn-open', { detail: 'people' }))
+}
+
+/** The people panel at the call. */
+export function openVoice() {
+  asked.voice = true
   window.dispatchEvent(new CustomEvent('ssn-open', { detail: 'people' }))
 }
 

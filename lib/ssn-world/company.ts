@@ -52,6 +52,8 @@ export type Company = System & {
   report: (line: Line) => Sent
   /** For the name they typed, whether or not they have said anything. */
   reportName: (person: { ref: number; name: string }) => Sent
+  /** For what they say in the call. */
+  reportVoice: (person: { ref: number; name: string }) => Sent
   /** Whoever is muted but whose report never went out, by Person.ref. */
   readonly unsent: readonly { ref: number; name: string }[]
   reportAgain: (ref: number) => void
@@ -494,6 +496,9 @@ export function createCompany(stage: Stage, live?: { social?: Social }): Company
     },
     report(line) {
       return line.ref === undefined ? 'not allowed' : accuse(line.ref, line.name, () => social.report(line), `${line.name} is reported, and muted for you`)
+    },
+    reportVoice({ ref, name }) {
+      return accuse(ref, name, () => social.reportName(ref), `${name} is reported for what they said, and muted for you`)
     },
     reportName({ ref, name }) {
       return accuse(ref, name, () => social.reportName(ref), `${name} is reported for that name, and muted for you`)

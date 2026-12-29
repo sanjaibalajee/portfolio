@@ -12,7 +12,7 @@ import { take, type Allowance } from '../../lib/ssn-live/limits'
 import { readConfessMode } from '../../lib/ssn-live/confessions'
 import { Lobby } from '../../lib/ssn-live/lobby'
 import {
-  CAMPUS_CODE, CHAT_PHRASES, CLOSE, isParty, LARGEST, PER_ADDRESS, readAvoid, readChatMode, readName, SEATS, SEEN_EVERY, SEND_EVERY, SWEEP_EVERY, UNREAD, VERSION, type ChatMode,
+  CAMPUS_CODE, CHAT_PHRASES, CLOSE, isParty, PER_ADDRESS, readAvoid, readChatMode, readName, SEATS, SEEN_EVERY, SEND_EVERY, SIGNAL_LARGEST, SWEEP_EVERY, UNREAD, VERSION, type ChatMode,
 } from '../../lib/ssn-live/protocol'
 import { Room, type Person } from '../../lib/ssn-live/room'
 import { encodeBye, encodePhrase, encodeSeen, HELLO } from '../../lib/ssn-live/wire'
@@ -38,6 +38,8 @@ export type ServerOptions = {
   confess?: ChatMode
   /** The owner's secret for seeing what reports have hidden, putting it back and removing any of it. Without one nobody can. */
   confessKey?: string
+  /** Whether people can talk. There is no relay here: the pages reach each other over this network, and so learn each other's addresses. */
+  voice?: boolean
 }
 
 /** Most sockets this machine will hold at once, whoever they are from. */
@@ -67,7 +69,7 @@ const urlOf = (req: IncomingMessage) => {
 }
 
 export function startServer({
-  port = 3422, host = '0.0.0.0', bots = 0, origins = [], perAddress = PER_ADDRESS, joins = 240, unread = UNREAD, sweepEvery = SWEEP_EVERY, chat = 'on', confess = 'on', confessKey,
+  port = 3422, host = '0.0.0.0', bots = 0, origins = [], perAddress = PER_ADDRESS, joins = 240, unread = UNREAD, sweepEvery = SWEEP_EVERY, chat = 'on', confess = 'on', confessKey, voice = true,
 }: ServerOptions = {}) {
   const salt = randomBytes(16)
   const confessions = createConfessions({ mode: confess, salt: salt.toString('hex'), secret: confessKey })
@@ -106,6 +108,7 @@ export function startServer({
       },
       keep() {},
       remember() {},
+      ...(voice && { admit: person => room.admit(person, { pass: { servers: [], relay: false, until: Date.now() + 7_200_000 }, user: '' }) }),
     }, { perAddress: isParty(code) ? SEATS : perAddress, unread, chat, party: isParty(code), pretend })
     rooms.set(code, room)
     return room
@@ -126,7 +129,7 @@ export function startServer({
     reply(404, null)
   })
 
-  const sockets = new WebSocketServer({ noServer: true, maxPayload: LARGEST * 2, perMessageDeflate: false })
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: SIGNAL_LARGEST * 2, perMessageDeflate: false })
   http.on('upgrade', (req, stream, head) => {
     const url = urlOf(req)
     const code = url.pathname.match(/^\/campus\/(\w+)$/)?.[1] ?? ''

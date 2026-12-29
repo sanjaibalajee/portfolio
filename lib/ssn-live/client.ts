@@ -681,7 +681,12 @@ export function createLive(stage: Stage, endpoint: string): Live {
     if (!hidden()) return wake()
     rest()
     clearTimeout(hiding)
-    hiding = setTimeout(onLeave, HIDDEN_FOR)
+    hiding = setTimeout(onHidden, HIDDEN_FOR)
+  }
+  /** Somebody who is only listening to their friends is still here. */
+  const onHidden = () => {
+    if (company.talking) hiding = setTimeout(onHidden, HIDDEN_FOR)
+    else onLeave()
   }
   const onLeave = () => server && drop('lost')
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility)

@@ -5,12 +5,12 @@ import { isTrack, Jukebox, NOBODY } from './jukebox'
 import { take, type Allowance } from './limits'
 import { isWelcome, Pace, tidy } from './manners'
 import {
-  CHAT_MODES, CHAT_PHRASES, COMMON_ROOM, COMMON_SHELVES, EARSHOT, GAMES, isParty, MY_ROOM, NUDGES, PLACES_TO_BE, REFUSED, SHELF_SIZE, SHELVES, shownName, TABLES, TAKEN, UNDONE, type ChatMode,
+  CHAT_MODES, CHAT_PHRASES, COMMON_ROOM, COMMON_SHELVES, EARSHOT, GAMES, isParty, MY_ROOM, NUDGES, PLACES_TO_BE, REFUSED, SHELF_SIZE, SHELVES, shownName, TABLES, TAKEN, UNDONE, type ChatMode, type NoVoice,
 } from './protocol'
 import type { Game, Line, Person, Sent, Social } from './social'
 import {
-  encodeAccuse, encodeGame, encodeNudge, encodePhrase, encodePlay, encodeProfile, encodeReport, encodeResult, encodeSay, encodeShelf, encodeSong, PLAY_SIZE,
-  type FromServer, type GameAct, type GameView, type Profile, type SongAct,
+  encodeAccuse, encodeGame, encodeNudge, encodePhrase, encodePlay, encodeProfile, encodeReport, encodeResult, encodeSay, encodeShelf, encodeSignal, encodeSong, encodeVoice, PLAY_SIZE,
+  type FromServer, type GameAct, type GameView, type Pass, type Profile, type SongAct,
 } from './wire'
 
 /** Someone else on this campus, as the connection knows them. */
@@ -73,6 +73,10 @@ export function createCompany(link: Link) {
   const [peopleChanged, lined, songsChanged, nudged, gamesChanged, told, shelved] = [
     event(), event<[Line]>(), event(), event<[Person, number]>(), event(), event<[Person, Uint8Array]>(), event<[number, Uint8Array, number]>(),
   ]
+  const [voicesChanged, passed, signalled] = [event(), event<[Pass | null, NoVoice]>(), event<[number, string]>()]
+  /** Everyone in the call, or null for as long as the server hasn't said that there is one. */
+  let talkers: number[] | null = null
+  let visit = 0
   const mine: Profile = { look: packAvatar(randomAvatar()), where: 0, closed: false, listening: true }
   let dressed = false
   let chat: ChatMode = 'on'
@@ -284,8 +288,18 @@ export function createCompany(link: Link) {
     reportName(ref) {
       const member = members().find(one => one.ref === ref)
       if (member) hide(ref, nameOfId(member.id, member.called))
-      if (!member?.called) return 'not allowed'
+      if (!member?.called && !talkers?.includes(ref)) return 'not allowed'
       return sendReport(encodeAccuse(ref))
+    },
+
+    voice: {
+      get talkers() { return talkers },
+      get visit() { return visit },
+      onChange: voicesChanged.on,
+      set: on => void (talkers && link.together() && link.send(encodeVoice(on))),
+      onPass: passed.on,
+      signal: (ref, text) => void (talkers?.includes(ref) && link.together() && link.send(encodeSignal(ref, text))),
+      onSignal: signalled.on,
     },
 
     jukebox() {
@@ -429,6 +443,8 @@ export function createCompany(link: Link) {
     /** Where this visitor is, as an index into PLACES_TO_BE. */
     get where() { return here() },
     isMuted: (ref: number) => muted.has(ref),
+    /** In the call, so not to be cut off for looking at something else. */
+    get talking() { return talkers?.includes(ownRef) ?? false },
     peopleChanged: peopleChanged.tell,
     /** What someone has said goes by their new name as well, and so do they in every list. */
     renamed({ ref, id, called }: Pick<Member, 'ref' | 'id' | 'called'>) {
@@ -447,6 +463,8 @@ export function createCompany(link: Link) {
     greeted(hello: Extract<FromServer, { type: 'hello' }>, sameCampus: boolean) {
       chat = CHAT_MODES[hello.chat] ?? 'off'
       ownRef = hello.ref
+      talkers = null
+      visit++
       // If it still holds, the server says so next.
       silencedUntil = 0
       here()
@@ -473,6 +491,16 @@ export function createCompany(link: Link) {
           if (text) addLine({ id: message.id, from: message.who, name: nameOfId(message.who, message.called), text, reach: message.near ? 'near' : 'all', at: message.at, ref: message.ref, mine: message.ref === ownRef })
           return true
         }
+        case 'voices':
+          talkers = message.refs
+          voicesChanged.tell()
+          return true
+        case 'pass':
+          passed.tell(message.pass, message.no)
+          return true
+        case 'signal':
+          signalled.tell(message.ref, message.text)
+          return true
         case 'silenced':
           silencedUntil = performance.now() + message.left
           return true

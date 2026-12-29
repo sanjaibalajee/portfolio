@@ -11,9 +11,10 @@ import { copy } from './safety'
 import { Face } from './social-face'
 import { asked, circleOf, coveredBy, replyFor, since } from './social-read'
 import { button, focus } from './ui'
+import { VoicePanel } from './voice-panel'
 
-type Tab = 'here' | 'chat' | 'friends'
-const TABS: Record<Tab, string> = { here: "who's here", chat: 'chat', friends: 'friends' }
+type Tab = 'here' | 'chat' | 'voice' | 'friends'
+const TABS: Record<Tab, string> = { here: 'here', chat: 'chat', voice: 'voice', friends: 'friends' }
 const WARNING = 'strangers can read this. no numbers, no addresses, and nobody else\'s name.'
 const small = `min-h-11 min-w-11 touch-manipulation rounded-md border border-white/20 px-3 transition-colors hover:bg-white/10 disabled:opacity-45 ${focus}`
 
@@ -317,9 +318,10 @@ function Friends({ social, company }: { social: Social; company: Company | null 
 export default function People({ world, social: live, close, open }: SheetProps) {
   const company = useMemo(() => circleOf(world), [world])
   const social = live ?? company?.social ?? null
-  const [tab, setTab] = useState<Tab>(company?.unread || asked.chat ? 'chat' : 'here')
+  const [tab, setTab] = useState<Tab>(asked.voice ? 'voice' : company?.unread || asked.chat ? 'chat' : 'here')
   const inside = useRef<HTMLDivElement>(null)
   useEffect(() => {
+    asked.voice = false
     if (!asked.chat) return
     asked.chat = false
     // Once the dialog is up, which gives the focus to its first button.
@@ -356,6 +358,7 @@ export default function People({ world, social: live, close, open }: SheetProps)
           open('avatar')
         }} />}
         {tab === 'chat' && <Chat company={company} inRoom={inRoom} />}
+        {tab === 'voice' && <VoicePanel world={world} social={social} company={company} />}
         {tab === 'friends' && <div><Friends social={social} company={company} /></div>}
       </div>
     </div>

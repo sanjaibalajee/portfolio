@@ -8,6 +8,7 @@ Visitors to `/ssn` see each other, talk, share a jukebox, and play small games. 
 | `SsnLobby` | one | suggests the fullest campus with space, up to 28, leaving room for friends |
 | `SsnBoards` | one | today's top ten on each board, a day being a day in Chennai |
 | `SsnConfessions` | one | the confession board: the newest 60 slips for 30 days |
+| `SsnVoiceMeter` | one | how many gigabytes of talking the month has used |
 
 The logic is in `lib/ssn-live` (`room.ts`, `lobby.ts`, `boards.ts`, and for the social side `chat.ts`, `manners.ts`, `jukebox.ts` and `games.ts`) and is the same code `npm run dev:ssn` runs. The lobby is only a hint. If it takes over two seconds, or four campuses in a row turn out to be full, the page picks one of a few well-known campuses, and doubles the choice each time one is full. It names the campuses that have just said no when it asks again, and when told that too many are arriving from its address it waits half a minute to a minute and a half.
 
@@ -20,8 +21,11 @@ The logic is in `lib/ssn-live` (`room.ts`, `lobby.ts`, `boards.ts`, and for the 
 5. For free text on the board, set both secrets, each to its own long random text (`openssl rand -hex 32`), and keep the first where you can find it in a hurry:
    - `npx wrangler secret put SSN_CONFESS_KEY --config workers/ssn/wrangler.jsonc`, 16 characters or more. Without it nobody, you included, can take a confession down or put one back.
    - `npx wrangler secret put ADDRESS_SALT --config workers/ssn/wrangler.jsonc`. It is mixed into every address hash, the campuses' as well. Without it anyone who gets hold of a hash can work out the address.
-6. `npm run ssn:worker:deploy`, and note the address it prints.
-7. The site's own address for it is in `app/ssn/page.tsx`. To use another, set `SSN_LIVE_URL` to it, with `https://`, where the site is hosted. Set to nothing it turns the shared campus off.
+6. For voice, make a TURN key in Cloudflare's dashboard (Realtime, TURN Server) and set both halves of it. Until then nobody is offered voice.
+   - `npx wrangler secret put TURN_KEY_ID --config workers/ssn/wrangler.jsonc`
+   - `npx wrangler secret put TURN_KEY_API_TOKEN --config workers/ssn/wrangler.jsonc`
+7. `npm run ssn:worker:deploy`, and note the address it prints.
+8. The site's own address for it is in `app/ssn/page.tsx`. To use another, set `SSN_LIVE_URL` to it, with `https://`, where the site is hosted. Set to nothing it turns the shared campus off.
 
 Deploying drops every connection. Pages come back by themselves within a few seconds, to the same campus and name.
 
@@ -35,6 +39,25 @@ Deploy the worker together with the site. The site and the worker must share the
 - Reports from three addresses, each by someone who has been on that campus for a minute and is still there, leave someone with only the ready-made lines for five minutes. So does arriving from their address in that time, for which the address's hash is kept until the five minutes are over. Reports more than 15 minutes apart don't add up. Several tabs, or a whole hostel behind one address, count as one report; anyone can still mute, and a mute follows the person through a change of name. A line counts towards this once.
 - A campus code of nine letters is a private one for friends (`/ssn?with=code`). The lobby never hears of it. Anyone with the link can come in.
 - The boards, songs and games are kept until a minute after the last person leaves.
+
+## Voice
+
+- `SSN_VOICE` set to `on`, and the two TURN secrets, turn it on for every campus, public ones too. Anything else turns it off at the next deploy.
+- Nobody is in the call until they join it, and they join with the mic off. The browser is only asked for the microphone when they first talk: by holding U, or by turning the mic on. Then it stays on until it is turned off, the tab is hidden or they change campus.
+- On a public campus people hear whoever is within 40 metres, louder as they come closer. On a private one everybody is always on the line, faintly from afar. In your own room you hear no strangers and none hear you.
+- The pages talk to each other, encrypted from end to end and only ever through Cloudflare's relay, so nobody learns anybody's address. The campus passes on how to reach each other and never hears a word. Nothing is recorded. **Nobody checks what is said, and no filter can.**
+- Muting somebody hangs up on them. Three reports, counted as for chat, put somebody out of the call for five minutes.
+- 16 people to a call. Each page sends its voice to everybody it is on the line to.
+- A way through the relay lasts two hours and is torn up when its owner leaves. The page gets another by itself.
+- The meter counts 64 kbit a second each way for every pair in reach of each other, talking or not, so it should read higher than Cloudflare's bill. At `VOICE_GB` in a calendar month (800 unless set) everybody is told and voice is closed until the next. Cloudflare gives away 1,000 GB a month and then asks $0.05 for each. If the meter can't be reached nobody new gets in.
+- With `npm run dev:ssn` there is no relay and the pages find each other directly. Browsers only give out a microphone on `localhost` or over https.
+
+| Everyone in reach, for an hour | On the meter |
+| --- | --- |
+| 2 people | 0.06 GB |
+| 4 people | 0.35 GB |
+| 8 people | 1.6 GB |
+| 16 people | 6.9 GB |
 
 ## Confessions
 

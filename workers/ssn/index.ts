@@ -2,14 +2,17 @@ import { networkOf } from '../../lib/ssn-live/address'
 import { Boards, isBoard, type BoardsState } from '../../lib/ssn-live/boards'
 import { Lobby, type Listing } from '../../lib/ssn-live/lobby'
 import { CAMPUS_CODE, CLOSE, isParty, PER_ADDRESS, readAvoid, readChatMode, readName, SEATS, SWEEP_EVERY, UNREAD, VERSION, type Board, type Score } from '../../lib/ssn-live/protocol'
+import { VOICE_BYTES } from '../../lib/ssn-live/voice-meter'
 import { Room, type Keepsake, type Memory, type Person, type Seat } from '../../lib/ssn-live/room'
 import { encodeBye } from '../../lib/ssn-live/wire'
 import { ask } from './ask'
 import { confess, type ConfessEnv } from './confessions'
+import { buyPass, hasVoice, isSpent, tearUp, type VoiceEnv } from './voice'
 
 export { SsnConfessions } from './confessions'
+export { SsnVoiceMeter } from './voice'
 
-interface Env extends ConfessEnv {
+interface Env extends ConfessEnv, VoiceEnv {
   CAMPUSES: DurableObjectNamespace
   LOBBY: DurableObjectNamespace
   BOARDS: DurableObjectNamespace
@@ -163,6 +166,7 @@ export class SsnCampus {
       score: (person, board, value) => this.ctx.waitUntil(this.score(person, board, value)),
       keep: person => this.keep(person),
       remember: () => this.save(),
+      ...(hasVoice(this.env) && { admit: person => this.ctx.waitUntil(this.admit(room, person)), tearUp: relayed => this.ctx.waitUntil(tearUp(this.env, relayed)) }),
     }, { perAddress: isParty(code) ? SEATS : PER_ADDRESS, unread: UNREAD, chat: readChatMode(this.env.SSN_CHAT, 'phrases'), party: isParty(code) }, memory)
     return room
   }
@@ -211,6 +215,29 @@ export class SsnCampus {
     if (this.room.isForgotten()) this.ctx.storage.kv.delete('campus')
     else await this.ctx.storage.setAlarm(Date.now() + SWEEP_EVERY)
     if (this.room.people.size) await this.tellLobby()
+    await this.readMeter()
+  }
+
+  private async admit(room: Room, person: Person) {
+    try {
+      if (!(await isAllowed(this.env.BOARD_READS, `voice ${person.address}`))) return room.admit(person, null, 'later')
+      if (await isSpent(this.env)) return room.admit(person, null, 'spent')
+      room.admit(person, await buyPass(this.env, Date.now()))
+    } catch (error) {
+      console.warn(`voice: ${error instanceof Error ? error.message : error}`)
+      room.admit(person, null)
+    }
+  }
+
+  /** Counts every pair in the call as if both had talked since the last sweep. */
+  private async readMeter() {
+    const pairs = this.room.pairs()
+    if (!pairs) return
+    try {
+      if (await isSpent(this.env, pairs * 2 * VOICE_BYTES * (SWEEP_EVERY / 1000))) this.room.endCall('spent')
+    } catch {
+      // Counted again at the next sweep. A few seconds that were never written down don't matter.
+    }
   }
 
   private async keepSweeping() {
@@ -226,9 +253,9 @@ export class SsnCampus {
   }
 
   private keep(person: Person) {
-    const { slot, key, address, ref, name, called, look, where, closed, listening, shown, placed, silencedUntil, joinedAt, spot, spotAt, state, quiet, pinged } = person
+    const { slot, key, address, ref, name, called, look, where, closed, listening, shown, placed, silencedUntil, joinedAt, spot, spotAt, state, quiet, pinged, voice, relayed } = person
     this.sockets.get(person)?.serializeAttachment({
-      slot, key, address, ref, name, called, look, where, closed, listening, shown, placed, silencedUntil, joinedAt, spot, spotAt, state, quiet, pinged, code: this.code,
+      slot, key, address, ref, name, called, look, where, closed, listening, shown, placed, silencedUntil, joinedAt, spot, spotAt, state, quiet, pinged, voice, relayed, code: this.code,
     } satisfies Kept)
   }
 

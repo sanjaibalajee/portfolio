@@ -39,12 +39,13 @@ import { canPace, chooseFrom, closeMenu, coinsOf, companyOf, dressWalker, menuOf
 import { copy, fetchCampus, fetchLand, judgePace, painted, watchFrames } from './safety'
 import { applySky, attempt, liveAddress, pickTier, probeGraphics, saveCalm, savedCalm, saveQuality, savedQuality, savedSound, saveSound, savesData, tooMuch, VIEW_NAMES, type Quality, type Sky } from './settings'
 import { Dock } from './shell'
-import { openChat } from './social-read'
+import { openChat, openVoice } from './social-read'
 import { joinFriend, saveStart, type StartId } from './start'
 import { Status } from './status'
 import { isTab } from './tabs'
 import { createTicker, useFrame } from './ticker'
 import { focus, glass, IconButton, letGo, ROOMY, ViewButton } from './ui'
+import { voiceNow } from './voice-now'
 import { Emotes } from './wheel'
 
 /** What can wait until the campus is up, in the order it is likely to be wanted. */
@@ -61,6 +62,7 @@ const LATER = {
   order: piece(() => import('./order').then(from => from.Order)),
   score: piece(() => import('./scoreboard').then(from => from.Scoreboard)),
   games: piece(() => import('./games-hud').then(from => from.GamesHud)),
+  voice: piece(() => import('./voice-bar').then(from => from.VoiceBar)),
   flat: piece(() => import('./map').then(from => from.FlatMap)),
 }
 /** Brings them all down, one after another, when the page has nothing better to do, for as long as anybody is on it. */
@@ -636,7 +638,7 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
     const { walker, quests } = world
     const actions: Partial<Record<KeyId, () => void>> = {
       act: () => act(world), stop: () => stop(world), view: () => look(), selfie, photo: startPhoto, 'save-photo': takePhoto, 'end-photo': () => setPhoto(false),
-      goto: () => open('goto'), map: () => open('map'), help: () => open('help'), chat: openChat, sound: toggleSound, link: share, emotes: () => setWheel(!wheel),
+      goto: () => open('goto'), map: () => open('map'), help: () => open('help'), chat: openChat, sound: toggleSound, talk: () => (voiceNow()?.status === 'on' ? voiceNow()?.hold(true) : openVoice()), link: share, emotes: () => setWheel(!wheel),
       semester: attend, drop: () => (running ? quests.drop() : quests.dismiss()), onwards: () => walker.onwards(), 'mouse-look': () => walker.mouseLook(),
       menu() {
         if (wheel) setWheel(false)
@@ -703,6 +705,7 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
         {hud && <Arriving of={LATER.order} world={world} ticker={ticker} />}
         {hud && <Way world={world} ticker={ticker} />}
         {hud && games && <Arriving of={LATER.games} world={world} ticker={ticker} />}
+        {walking && social && <Arriving of={LATER.voice} world={world} ticker={ticker} />}
         {hud && ready && !running && !result && (
           <button type="button" onClick={event => {
             letGo(event)
