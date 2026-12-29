@@ -14,7 +14,7 @@ export interface ConfessEnv {
 
 type Reply = (body: string, status?: number, cache?: string) => Response
 
-/** How long this copy of the worker reuses an answer about what is up, in milliseconds. A slip taken down can be seen for this long and never again. */
+/** How long this copy of the worker uses an answer about what is up, in milliseconds and counted from when it asked. A slip taken down can be seen for this long and never again. */
 const FRESH = 2000
 const PATIENCE = 4000
 let kept: { at: number; body: string } | null = null
@@ -23,15 +23,22 @@ let asking: ReturnType<typeof askBoard> | null = null
 /** Goes up when the board may have changed, and an answer from before that is not worth keeping. */
 let turn = 0
 
-const askBoard = (env: ConfessEnv, ask: Ask) =>
-  askObject(env.CONFESSIONS.get(env.CONFESSIONS.idFromName('confessions'), { locationHint: 'apac' }), 'https://confessions/', PATIENCE, { method: 'POST', body: JSON.stringify(ask) })
-    .catch(() => ({ ok: false, status: 503, body: 'null' }))
+const LOST = { ok: false, status: 503, body: 'null' }
+const askBoard = (env: ConfessEnv, ask: Ask, patience = PATIENCE) =>
+  askObject(env.CONFESSIONS.get(env.CONFESSIONS.idFromName('confessions'), { locationHint: 'apac' }), 'https://confessions/', patience, { method: 'POST', body: JSON.stringify(ask) })
+    .catch(() => LOST)
 
 async function readAnew(env: ConfessEnv) {
   const asked = turn
-  const answer = await askBoard(env, { kind: 'read' })
-  if (answer.ok && asked === turn) kept = { at: Date.now(), body: answer.body }
-  return answer
+  // An answer that was held up says what was there when it set out, so a late one is no use. Then it is asked once more.
+  for (let tries = 0; tries < 2; tries++) {
+    const at = Date.now()
+    const answer = await askBoard(env, { kind: 'read' }, FRESH)
+    if (!answer.ok || Math.abs(Date.now() - at) >= FRESH) continue
+    if (asked === turn) kept = { at, body: answer.body }
+    return answer
+  }
+  return LOST
 }
 
 /**

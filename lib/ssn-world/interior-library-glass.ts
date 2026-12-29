@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { random } from './geo'
-import { AISLE, COURT, DIM, EAST_LIGHTS, GLASS, HALL, HALL_LIGHTS, LOW, RACKS } from './interior-library-plan'
+import { AISLE, COURT, DIM, EAST_LIGHTS, EYE_ON_PLAN, GLASS, HALL, HALL_LIGHTS, LOW, RACKS } from './interior-library-plan'
 import { shared } from './materials'
 import type { Air } from './stage'
 
@@ -53,6 +53,7 @@ const SHAPES = /* glsl */ `
 
 /**
  * Lets daylight from the glass fall across whatever is made of this material: brightest beside it, fading into the room.
+ * It works in the plan's own measures, which the parts of the room are built in.
  * `polished` adds what a floor gives back: the glass seen low across the hall, and the tubes in the glossy floor of the stacks.
  */
 export function daylit(material: THREE.MeshLambertMaterial, bright: Brightness, polished = false) {
@@ -66,7 +67,7 @@ export function daylit(material: THREE.MeshLambertMaterial, bright: Brightness, 
         #ifdef USE_INSTANCING
           standing=instanceMatrix*standing;
         #endif
-        vRoom=(modelMatrix*standing).xyz;`)
+        vRoom=standing.xyz;`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vRoom;uniform vec3 uDay;uniform float uLamp;${SHAPES}
@@ -76,7 +77,7 @@ export function daylit(material: THREE.MeshLambertMaterial, bright: Brightness, 
           return (.36+.26*n.y+.6*max(0.,dot(n.xz,away)/d))*smoothstep(0.,.8,dot(away,through)/d)/(1.+.1*d*d);
         }`)
       .replace('#include <opaque_fragment>', `
-        vec3 p=vRoom,n=inverseTransformDirection(normal,viewMatrix);
+        vec3 p=vRoom,n=inverseTransformDirection(normal,viewMatrix)*vec3(-1.,1.,-1.);
         float sun=0.;
         if(p.z<${f(HALL.z1 + 0.1)}){
           if(p.z>${f(GLASS.z - 0.05)})sun+=fall(vec2(clamp(p.x,${f(GLASS.x0)},${f(GLASS.x1)})-p.x,${f(GLASS.z)}-p.z),vec2(0.,-1.),n);
@@ -91,7 +92,7 @@ export function daylit(material: THREE.MeshLambertMaterial, bright: Brightness, 
         if(n.y<-.5&&p.y>${f(LOW - 0.05)}&&p.z<${f(HALL.z1)}&&!(p.x>${f(HALL.x1 + 0.1)}&&p.x<${f(DIM.x1 + 0.1)}&&p.z>${f(DIM.z0 - 0.1)}))outgoingLight*=.76+.5*glow(p.xz);
         else if(abs(n.y)<.5&&p.z<${f(HALL.z1 + 0.05)})outgoingLight*=.84+.42*glow(p.xz+n.xz*.5)*smoothstep(.3,2.7,p.y);
         ${polished ? `
-        vec3 look=normalize(p-cameraPosition),back=vec3(look.x,max(.02,-look.y),look.z);
+        vec3 look=normalize(p-${EYE_ON_PLAN}),back=vec3(look.x,max(.02,-look.y),look.z);
         float graze=.02+.6*pow(1.-back.y,3.);
         if(p.z>${f(HALL.z1)}){
           float t=(${f(TUBES.y)}-p.y)/back.y;vec2 q=p.xz+back.xz*t;float soft=.03+.012*t;
@@ -255,7 +256,7 @@ export function* createGarden(light: boolean, bright: Brightness): Generator<und
     side: THREE.DoubleSide, fog: false,
     uniforms: { uDay: bright.day, uLamp: bright.lamp, uTime: shared.time, uRain: shared.rain, uNight: shared.night, uLeaves: { value: leaves } },
     vertexShader: /* glsl */ `attribute vec4 aAxis;attribute float aCourt;varying vec3 vAt;varying vec4 vAxis;varying float vCourt;
-      void main(){vAt=(modelMatrix*vec4(position,1.)).xyz;vAxis=aAxis;vCourt=aCourt;gl_Position=projectionMatrix*viewMatrix*vec4(vAt,1.);}`,
+      void main(){vAt=position;vAxis=aAxis;vCourt=aCourt;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader: /* glsl */ `uniform vec3 uDay;uniform float uLamp,uTime,uRain,uNight;uniform sampler2D uLeaves;
       varying vec3 vAt;varying vec4 vAxis;varying float vCourt;${SHAPES}
       float hash(float x){return fract(sin(x*127.1)*43758.5453);}
@@ -269,7 +270,7 @@ export function* createGarden(light: boolean, bright: Brightness): Generator<und
         return vec4(mix(leaf*1.5,vec3(.95,1.,.72),haze),clamp(c.a*1.15,0.,1.));
       }
       void main(){
-        vec3 look=normalize(vAt-cameraPosition);
+        vec3 look=normalize(vAt-${EYE_ON_PLAN});
         float into=max(.03,dot(look.xz,vAxis.zw)),along=dot(vAt.xz,vAxis.xy);
         vec2 step1=vec2(dot(look.xz,vAxis.xy),look.y)/into,here=vec2(along,vAt.y);
         vec2 far=here+step1*9.;

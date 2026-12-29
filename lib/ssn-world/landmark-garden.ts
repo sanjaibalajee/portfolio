@@ -80,7 +80,8 @@ function hedges(m: Mould, ground: Ground, cx: number, cz: number) {
     const at = (r: number, side: number): Vec => [cx + dx * r - dz * side, 0, cz + dz * r + dx * side]
     for (const side of [-1, 1]) {
       m.strip([at(6.3, side * 1.62), at(12.2, side * 1.62)], blockSection(0.2, 0.14), KERB, 'plain', false)
-      const far = reach - (axis === 3 ? 0.5 : 2)
+      // The hedge towards the canteens stops short of the admin block's planter, so that the path there has a way out.
+      const far = reach - (axis === 3 ? 0.5 : axis === 2 && side < 0 ? 7.5 : 2)
       if (far > 21.5) {
         m.strip([at(20.2, side * (width / 2 + 0.12)), at(far, side * (width / 2 + 0.12))], blockSection(0.22, 0.15), KERB, 'plain', false)
         const hedge = [at(20.6, side * (width / 2 + 1.05)), at(far, side * (width / 2 + 1.05))]

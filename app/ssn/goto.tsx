@@ -11,7 +11,7 @@ import { useHands } from './keys'
 import { fades, SELLS, watchFade } from './looks'
 import { runOf, spotsOf } from './read'
 import { circleOf } from './social-read'
-import { button, focus, Key } from './ui'
+import { button, focus, Key, ROOMY_PANEL } from './ui'
 
 type Entry = { target: Target; note: string; first: boolean }
 
@@ -30,7 +30,7 @@ function entriesOf(world: World): Entry[] {
   const popular = places.filter(({ first }) => first)
   // With a semester on there is one place you are most likely looking for.
   const lesson = places.find(({ target }) => target.label === runOf(world)?.room.name)
-  const board: Entry = { target: { kind: 'spot', label: 'confession board', at: [CONFESS.x + Math.sin(CONFESS.yaw) * 2, CONFESS.z + Math.cos(CONFESS.yaw) * 2], look: [CONFESS.x, CONFESS.z] }, note: metres(CONFESS.x, CONFESS.z), first: true }
+  const board: Entry = { target: { kind: 'spot', label: 'confession board', at: [CONFESS.x + Math.sin(CONFESS.yaw) * 2, CONFESS.z + Math.cos(CONFESS.yaw) * 2], look: [CONFESS.x, CONFESS.z], part: 'confess' }, note: metres(CONFESS.x, CONFESS.z), first: true }
   const all = [...popular, board, ...rooms, ...people, ...places.filter(({ first }) => !first)]
   return lesson ? [{ ...lesson, note: `your class · ${lesson.note}`, first: true }, ...all.filter(each => each !== lesson)] : all
 }
@@ -80,7 +80,7 @@ export function GoTo({ world, onGo, onWalk, onClose }: GoToProps) {
   return (
     <dialog ref={dialog} data-key="goto" aria-label="go to" onClose={onClose} onKeyDown={onKeyDown}
       onClick={event => event.target === event.currentTarget && shut(event.currentTarget)}
-      className="m-auto h-[min(80dvh,38rem)] w-[min(26rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-xl border border-white/15 bg-[#0f1418]/95 p-0 text-sm text-white shadow-2xl backdrop:bg-black/20 open:flex max-md:mb-[max(22px,env(safe-area-inset-bottom))] [@media(max-height:480px)]:h-[calc(100dvh-44px)]">
+      className={`${ROOMY_PANEL} m-auto h-[min(80dvh,38rem)] w-[min(26rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-xl border border-white/15 bg-[#0f1418]/95 p-0 text-sm text-white shadow-2xl backdrop:bg-black/20 open:flex max-md:mb-[max(22px,env(safe-area-inset-bottom))] [@media(max-height:480px)]:h-[calc(100dvh-44px)]`}>
       <div className="flex shrink-0 items-center gap-2 border-b border-white/15 pl-4 pr-1">
         <MapPin size={17} aria-hidden="true" className="shrink-0 text-[#ffcf4a]" />
         <input ref={input} type="text" role="combobox" aria-expanded="true" aria-controls="ssn-places" aria-activedescendant={picked && `ssn-place-${Math.min(at, shown.length - 1)}`} aria-label="go to" aria-describedby="ssn-goto-how"
@@ -113,7 +113,7 @@ export function GoTo({ world, onGo, onWalk, onClose }: GoToProps) {
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-white/15 px-3 py-2 text-xs text-white/75">
         {touch ? (
           <>
-            <p id="ssn-goto-how" className="min-w-0 flex-1">tap to be there at once. the footprints walk you there.</p>
+            <p id="ssn-goto-how" className="min-w-[min(100%,11rem)] flex-1">tap to be there at once. the footprints walk you there.</p>
             <button type="button" onClick={() => shut(dialog.current)} className={`${button.quiet} text-sm [@media(max-height:480px)]:hidden`}>stay here</button>
           </>
         ) : (

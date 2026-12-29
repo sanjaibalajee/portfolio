@@ -5,7 +5,7 @@ import { interiorOf, type Fittings, type Tools } from './interior'
 import { buildLibrary, type Scenery } from './interior-library-build'
 import { dateText, dayOf, daysLate, dueDate, loadCard, saveCard, search, titleOf } from './interior-library-card'
 import { setBrightness } from './interior-library-glass'
-import { AISLE, ARRIVE, createRoom, DEPART, DOORS, FLAGS, HALL, NOTE_SPOTS, PLAN, RACKS, SCREENS as SCREEN_SEATS, SEAT_TOP, STACKS, TERMINALS } from './interior-library-plan'
+import { across, AISLE, ARRIVE, DEPART, DOORS, FLAGS, HALL, NOTE_SPOTS, PLAN, RACKS, SCREENS as SCREEN_SEATS, SEAT_TOP, STACKS, standingRoom, TERMINALS } from './interior-library-plan'
 import { createPanel } from './interior-panel'
 import { someone } from './people-looks'
 import {
@@ -13,9 +13,9 @@ import {
 } from './interior-words'
 import type { Stage, System } from './stage'
 
-/** Something to do at a spot. `text` returning null means there is nothing to offer just now. */
+/** Something to do at a spot of the plan. `text` returning null means there is nothing to offer just now. */
 type Thing = { x: number; z: number; reach: number; /** Wins over a chair beside it. */ first?: boolean; text: () => string | null; run: () => void }
-/** Someone in the room. `look` is their row in the table of looks; `nod` is how far their head is down. */
+/** Someone in the room, where they are on the campus. `look` is their row in the table of looks; `nod` is how far their head is down. */
 type Reader = { x: number; y: number; z: number; yaw: number; look: number; seed: number; act: number; chair: number; remark: number; nod: number }
 
 const CROWD = { low: 7, mid: 13, high: 18 }
@@ -35,7 +35,9 @@ function attendance(hour: number) {
 export function createLibrary(stage: Stage): System {
   const { player, bus, air } = stage
   const host = interiorOf(stage)
-  const room = createRoom()
+  const room = standingRoom()
+  /** The player on the plan, which is what everything below is measured on. */
+  const here = () => across(player.position.x, player.position.z)
   const card = loadCard()
   const panel = createPanel(stage.renderer.domElement.parentElement)
   const next = random(Math.floor(stage.now() / 3600000))
@@ -62,7 +64,8 @@ export function createLibrary(stage: Stage): System {
 
   const rackFor = (flag: number) => PLAN.stacks.find(rack => rack.flag === flag) ?? PLAN.stacks[0]
   const show = (view: Parameters<typeof panel.show>[0]) => {
-    openedAt = { x: player.position.x, z: player.position.z }
+    const [x, z] = here()
+    openedAt = { x, z }
     panel.show(view)
   }
 
@@ -210,6 +213,9 @@ export function createLibrary(stage: Stage): System {
   }))
 
   function* build(group: THREE.Group, tools: Tools): Generator<unknown, Fittings> {
+    const [left, back] = across(0, 0)
+    group.position.set(left, 0, back)
+    group.rotation.y = Math.PI
     const scenery: Scenery = yield* buildLibrary(group, tools.windows, stage.tier)
     yield
     const before = new Set(stage.scene.children)
@@ -217,8 +223,9 @@ export function createLibrary(stage: Stage): System {
     const drawn = stage.scene.children.filter(child => !before.has(child))
     for (const window of scenery.windows) {
       const [x, z] = [window.x - window.out[0] * 0.75, window.z - window.out[1] * 0.75]
-      const from = new THREE.Vector3(window.x + window.out[0] * 0.9, 1.7, window.z + window.out[1] * 0.9)
-      const to = new THREE.Vector3(from.x + window.out[0] * 60, from.y - 5, from.z + window.out[1] * 60)
+      const [outX, outZ] = across(window.x + window.out[0] * 0.9, window.z + window.out[1] * 0.9)
+      const from = new THREE.Vector3(outX, 1.7, outZ)
+      const to = new THREE.Vector3(outX - window.out[0] * 60, from.y - 5, outZ - window.out[1] * 60)
       views.push({
         x, z, reach: 1.25, text: () => 'look out of the window',
         run() {
@@ -234,22 +241,29 @@ export function createLibrary(stage: Stage): System {
     const seeded = random(4127)
     // The first table, by the glass and facing the notice wall, is kept free: it is the one in the photograph.
     const order = PLAN.chairs.map((_, i) => i).slice(6).sort(() => seeded() - 0.5)
+    const stand = <T extends Reader>(reader: T): T => {
+      const [x, z] = across(reader.x, reader.z)
+      return { ...reader, x, z, yaw: reader.yaw + Math.PI }
+    }
     const readers: Reader[] = order.slice(0, CROWD[stage.tier]).map((chair, i) => {
       const seat = PLAN.chairs[chair]
       const remark = i % 5 === 1 ? Math.floor(i / 5) % SLEEPERS.length : -1
       figures.setLook(i, someone('student', 300 + i))
       // Readers look down at the page; the ones worth a remark have gone further.
-      return { x: seat.x, y: SEAT_TOP - SEAT, z: seat.z, yaw: seat.yaw, look: i, seed: seeded(), act: ACT.seat, chair, remark, nod: remark === 0 || remark === 3 ? -1 : -0.4 - seeded() * 0.2 }
+      return stand({ x: seat.x, y: SEAT_TOP - SEAT, z: seat.z, yaw: seat.yaw, look: i, seed: seeded(), act: ACT.seat, chair, remark, nod: remark === 0 || remark === 3 ? -1 : -0.4 - seeded() * 0.2 })
     })
     const desks: Reader[] = [
       { x: -69.7, y: SEAT_TOP - SEAT, z: 206.75, yaw: 0, look: 60, seed: 0.3, act: ACT.seat, chair: -1, remark: -1, nod: -0.1 },
       { x: -69.75, y: SEAT_TOP - SEAT, z: 202.7, yaw: -Math.PI / 2, look: 61, seed: 0.7, act: ACT.seat, chair: -1, remark: -1, nod: -0.3 },
-    ]
-    const sleeper: Reader = { x: RACKS.from + 3.5 * RACKS.pitch, y: 0, z: 227.2, yaw: 0, look: 62, seed: 0.5, act: ACT.floor, chair: -2, remark: 2, nod: -0.5 }
+    ].map(stand)
+    const sleeper = stand({ x: RACKS.from + 3.5 * RACKS.pitch, y: 0, z: 227.2, yaw: 0, look: 62, seed: 0.5, act: ACT.floor, chair: -2, remark: 2, nod: -0.5 })
     figures.setLook(60, someone('staff', 5))
     figures.setLook(61, someone('guard', 2))
     figures.setLook(62, someone('student', 77))
     let present = 0
+    /** The camera on the plan. */
+    const eye = new THREE.PerspectiveCamera()
+    const about = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI)
     const draw = blankDraw()
     const matrix = new THREE.Matrix4()
     const turn = new THREE.Quaternion()
@@ -286,14 +300,14 @@ export function createLibrary(stage: Stage): System {
       for (let i = 0; i < present; i++) if (readers[i].chair !== host.seat) add(readers[i])
       desks.forEach(add)
       // From the hall he is hidden by the racks.
-      if (camera.position.z > HALL.z1) add(sleeper)
+      if (eye.position.z > HALL.z1) add(sleeper)
       figures.end()
     }
 
     /** How far each door to the stacks stands open, 0 to 1. */
     const ajar = DOORS.map(() => 0)
     const swing = (delta: number) => {
-      const { x, z } = player.position
+      const [x, z] = here()
       let moved = false
       DOORS.forEach(({ x0, x1 }, i) => {
         const wanted = Math.hypot((x0 + x1) / 2 - x, (HALL.z1 + STACKS.z0) / 2 - z) < 1.9 ? 1 : 0
@@ -309,7 +323,13 @@ export function createLibrary(stage: Stage): System {
     const fittings = (delta: number) => {
       const { lamps, gain } = host.light
       spin += stage.still ? 0 : delta * 9
-      scenery.look(stage.camera)
+      const { camera } = stage
+      const [x, z] = across(camera.position.x, camera.position.z)
+      eye.position.set(x, camera.position.y, z)
+      eye.quaternion.multiplyQuaternions(about, camera.quaternion)
+      eye.fov = camera.fov
+      eye.aspect = camera.aspect
+      scenery.look(eye)
       if (scenery.fans.visible) {
         scenery.fanAt.forEach(([x, y, z], i) => scenery.fans.setMatrixAt(i, matrix.compose(at.set(x, y, z), turn.setFromAxisAngle(up, spin + i * 1.3), size.setScalar(1))))
         scenery.fans.instanceMatrix.needsUpdate = true
@@ -362,7 +382,7 @@ export function createLibrary(stage: Stage): System {
 
   /** Everything that depends on where the player is and what they are up to. */
   const visit = (delta: number) => {
-    const { x, z } = player.position
+    const [x, z] = here()
     if (pending && stage.time > pending.at) {
       say(pending.text)
       pending = null
@@ -383,7 +403,8 @@ export function createLibrary(stage: Stage): System {
     if (wanted) {
       const rack = rackFor(titleOf(wanted)!.flag)
       goal.text = `rack: ${FLAGS[rack.flag]}`
-      goal.at.set((rack.x0 + rack.x1) / 2, 2.5, rack.north ? rack.z1 : rack.z0)
+      const [rackX, rackZ] = across((rack.x0 + rack.x1) / 2, rack.north ? rack.z1 : rack.z0)
+      goal.at.set(rackX, 2.5, rackZ)
       stage.tags.push(goal)
     }
     noise = Math.max(0, noise - delta * 0.25)
@@ -413,11 +434,14 @@ export function createLibrary(stage: Stage): System {
   })
 
   host.add({
-    id: 'library', room, arrive: ARRIVE, depart: DEPART,
-    door: { at: [DEPART.at[0], DEPART.at[1] + 0.6], text: 'go into the library', reach: 3 },
-    exit: { at: [ARRIVE.at[0], ARRIVE.at[1] - 0.5], text: 'leave the library', reach: 1.5 },
+    id: 'library', room, arrive: { at: across(...ARRIVE.at), look: across(...ARRIVE.look) }, depart: DEPART,
+    door: { at: [DEPART.at[0], DEPART.at[1] - 0.6], text: 'go into the library', reach: 3 },
+    exit: { at: across(ARRIVE.at[0], ARRIVE.at[1] - 0.5), text: 'leave the library', reach: 1.5 },
     light: { day: 0.6, lamps: 1.4, always: 0.7 },
-    seats: PLAN.chairs.map(seat => ({ x: seat.x, z: seat.z, yaw: seat.yaw, floor: 0 })),
+    seats: PLAN.chairs.map(seat => {
+      const [x, z] = across(seat.x, seat.z)
+      return { x, z, yaw: seat.yaw + Math.PI, floor: 0 }
+    }),
     build,
   })
 

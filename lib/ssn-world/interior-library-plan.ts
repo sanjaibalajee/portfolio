@@ -1,4 +1,4 @@
-import { simpleRoom, type Box, type Room, type Solid } from './interior-room'
+import { halfTurned, simpleRoom, type Box, type Room, type Solid } from './interior-room'
 import type { Point } from './types'
 
 /**
@@ -6,8 +6,15 @@ import type { Point } from './types'
  * The reading room is measured off two photographs of the real one: a notice wall with windows into the stacks on the
  * south side, and a wall of barred glass opposite, which turns a corner beside a column while the room carries on.
  * The stacks and the periodicals corner follow the college's own pictures. How the parts join up is a guess, and so is
- * where the desks by the door stand. The outline keeps to the traced middle of the south building, but for the stacks.
+ * where the desks by the door stand.
+ *
+ * Everything here is measured on the plan, with the door to the north. The building has its door to the south, on the road
+ * opposite the old ECE block, so the room stands in it turned half about: `across` goes from the plan to the campus and back.
  */
+const SUM = [-106, 351.5] as const
+export const across = (x: number, z: number): Point => [SUM[0] - x, SUM[1] - z]
+/** For the shaders, which are given the campus and draw by the plan. */
+export const EYE_ON_PLAN = `vec3(${SUM[0].toFixed(1)}-cameraPosition.x,cameraPosition.y,${SUM[1].toFixed(1)}-cameraPosition.z)`
 
 /** Ceiling of the reading room and of the stacks. */
 export const LOW = 3.15
@@ -46,7 +53,8 @@ export const SIDE_WINDOW = { from: 214, to: 215.7 }
 
 export const DOOR = { x: -64, z: 199.9, width: 2.8 }
 export const ARRIVE: { at: Point; look: Point } = { at: [-64, 201.2], look: [-64, 212] }
-export const DEPART: { at: Point; look: Point } = { at: [-64, 197.9], look: [-64, 180] }
+/** Out on the road, on the campus itself. */
+export const DEPART: { at: Point; look: Point } = { at: [-42, 172.4], look: [-42, 190] }
 
 export type Chair = { x: number; z: number; yaw: number }
 export type Table = Box & { alongZ: boolean }
@@ -177,3 +185,5 @@ const FLOOR: Box[] = [
 
 export const createRoom = (): Room => simpleRoom(FLOOR, LOW, PLAN.solids)
 export const BOUNDS: Box = createRoom().bounds
+/** The same room where it really stands. */
+export const standingRoom = (): Room => halfTurned(createRoom(), SUM)

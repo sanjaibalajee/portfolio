@@ -1,5 +1,7 @@
 /** What may be said out loud. Runs on the page, for a quick answer, and again on the server, which has the last word. */
 
+import { isThreat } from './threats'
+
 export const LONGEST = 140
 
 /** Things that take up room without showing, or far too much of it. */
@@ -151,7 +153,7 @@ export function isRude(text: string) {
     }
   }
   const sentence = ` ${words.join(' ')} `
-  return /\u{1f595}/u.test(text) || phrases.some(phrase => sentence.includes(` ${phrase} `)) || UNSAFE.some(pattern => pattern.test(sentence))
+  return /\u{1f595}/u.test(text) || phrases.some(phrase => sentence.includes(` ${phrase} `)) || UNSAFE.some(pattern => pattern.test(sentence)) || isThreat(sentence)
 }
 
 /** Every alphabet the list above has words in. */

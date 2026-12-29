@@ -54,7 +54,7 @@ function follow(walker: World['walker'], box: HTMLElement, ring: HTMLElement, kn
  * Draws the thumb stick. The walker works out what the thumb is doing; this only follows it, by hand and without React,
  * in the same event as the touch. At rest it waits, faintly, where a thumb would look for it.
  */
-export function Stick({ world }: { world: World }) {
+export function Stick({ world, away }: { world: World; /** Behind a panel, where no thumb can reach it. */ away: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const ring = useRef<HTMLDivElement>(null)
   const knob = useRef<HTMLDivElement>(null)
@@ -65,7 +65,7 @@ export function Stick({ world }: { world: World }) {
   }, [world])
 
   return (
-    <div ref={box} aria-hidden="true" data-stick="rest" className="group pointer-events-none absolute inset-0 hidden pb-[max(0px,env(safe-area-inset-bottom))] pl-[max(0px,env(safe-area-inset-left))] pr-[max(0px,env(safe-area-inset-right))] in-data-[hands=touch]:block in-data-[stickless]:hidden!">
+    <div ref={box} aria-hidden="true" data-stick="rest" className={`${away ? 'invisible' : ''} group pointer-events-none absolute inset-0 hidden pb-[max(0px,env(safe-area-inset-bottom))] pl-[max(0px,env(safe-area-inset-left))] pr-[max(0px,env(safe-area-inset-right))] in-data-[hands=touch]:block in-data-[stickless]:hidden!`}>
       <div ref={ring} className="absolute left-0 top-0 will-change-transform">
         <div className="-ml-[var(--reach)] -mt-[var(--reach)] size-[calc(var(--reach)*2)] rounded-full border-2 border-white/60 bg-[#0f1418]/40 transition-[opacity,border-color,box-shadow] duration-150 group-data-[stick=rest]:opacity-75 group-data-[stick=run]:border-[#ffcf4a] group-data-[stick=run]:shadow-[0_0_0_4px_rgb(255_207_74/.28)] group-data-[stick=on]:border-[#ffcf4a]" />
       </div>

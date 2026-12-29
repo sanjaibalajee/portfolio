@@ -71,7 +71,7 @@ test('your own made-up name typed out is no typed name, and an empty one gives i
 test('whatever a page sends, a bad name never gets past the server', () => {
   const { join } = setUp()
   const [a, b] = [join(), join()]
-  for (const name of ['fuck', 'admin', 'ravi@gmail.com', '9876543210', '<b>', 'Иван', 'x', 'a'.repeat(60), '\u202e\u202e']) {
+  for (const name of ['fuck', 'admin', 'HostelWarden', 'ravi@gmail.com', '9876543210', '<b>', 'Иван', 'x', 'a'.repeat(60), '\u202e\u202e']) {
     call(a, name)
     assert.equal(calledNow(a), '', name)
   }

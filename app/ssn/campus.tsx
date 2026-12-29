@@ -9,18 +9,15 @@ import type { Campus as CampusMap, Frame, World } from '@/lib/ssn-world'
 import { oneByOne, unlessCalledOff } from '@/lib/ssn-world/called-off'
 import { handling } from '@/lib/ssn-world/controls-settings'
 import type { KeyId } from '@/lib/ssn-world/controls-keys'
-import { ROOM_ID as COMMON_ROOM } from '@/lib/ssn-world/common-room-plan'
-import { ROOM_ID as MY_ROOM } from '@/lib/ssn-world/dressing-plan'
 import { wantCalendar } from '@/lib/ssn-world/festival-tell'
 import { attachLand } from '@/lib/ssn-world/land-data'
-import type { Part } from '@/lib/ssn-world/late'
 import { isNumber, recall, remember } from '@/lib/ssn-world/memory'
 import type { Result } from '@/lib/ssn-world/semester'
 import { wish } from '@/lib/ssn-world/sound-levels'
 import type { System, View } from '@/lib/ssn-world/stage'
 import type { Point } from '@/lib/ssn-world/types'
 import { aloneOnPage } from './alone'
-import { arrive, tieOf, walkTo, type Target } from './arrive'
+import { arrive, partOf, ROOM_PARTS, tieOf, walkTo, type Target } from './arrive'
 import { Choices } from './choices'
 import { Controls, Way } from './controls'
 import { COVERED, hideCovered } from './covered'
@@ -47,7 +44,7 @@ import { joinFriend, saveStart, type StartId } from './start'
 import { Status } from './status'
 import { isTab } from './tabs'
 import { createTicker, useFrame } from './ticker'
-import { focus, glass, IconButton, letGo, ViewButton } from './ui'
+import { focus, glass, IconButton, letGo, ROOMY, ViewButton } from './ui'
 import { Emotes } from './wheel'
 
 /** What can wait until the campus is up, in the order it is likely to be wanted. */
@@ -69,7 +66,6 @@ const LATER = {
 /** Brings them all down, one after another, when the page has nothing better to do, for as long as anybody is on it. */
 const fetchLater = (signal: AbortSignal) => oneByOne(signal, Object.values(LATER).map(each => each.fetch),
   () => new Promise<unknown>(done => (typeof requestIdleCallback === 'function' ? requestIdleCallback(done, { timeout: 1500 }) : setTimeout(done, 200))))
-const ROOM_PARTS: Record<string, Part> = { [MY_ROOM]: 'dressing', [COMMON_ROOM]: 'common', library: 'library' }
 
 type Line = { id: number; text: string; tone: 'good' | 'bad' | 'plain' }
 type Stand = { at: Point; look: Point }
@@ -86,8 +82,13 @@ const STEPS = {
   map: { done: 0.08, text: 'unfolding the map' },
   parts: { done: 0.2, text: 'waking up security' },
 }
-/** With large text on, what lies over the view grows too, up to where it would push the next thing off a phone. Panels grow all the way. */
-const ROOMY = 'in-data-[hands=touch]:[--spacing:min(0.25rem,5px)] in-data-[hands=touch]:[--text-sm:min(0.875rem,18px)] in-data-[hands=touch]:[--text-xs:min(0.75rem,16px)] in-data-[hands=touch]:[--text-2xl:min(1.5rem,28px)] [@media(max-height:480px)]:[--spacing:min(0.25rem,4px)]! [@media(max-height:480px)]:[--text-sm:min(0.875rem,16px)]! [@media(max-height:480px)]:[--text-xs:min(0.75rem,14px)]! [@media(max-height:480px)]:[--text-2xl:min(1.5rem,24px)]!'
+/** Where remarks go while a panel is open: over it on an upright phone, beside it on anything wider. The menu, and a list in the middle of a phone on its side, leave them nowhere. */
+const besides = (panel: string) => {
+  if (isTab(panel)) return 'in-data-[hands=touch]:invisible'
+  const above = panel === 'goto' ? 'max-sm:bottom-[calc(min(80dvh,38rem)+max(22px,env(safe-area-inset-bottom))+8px)]!' : 'max-sm:bottom-[calc(72dvh+max(20px,env(safe-area-inset-bottom))+8px)]!'
+  const aside = isPanel(panel) ? '[@media(max-height:480px)]:left-0! sm:[@media(max-height:480px)]:right-[calc(var(--right)+min(27rem,62vw))]!' : '[@media(max-height:480px)]:hidden'
+  return `${above} max-sm:text-[min(0.875rem,16px)] sm:right-[calc(var(--right)+min(24rem,48vw))]! ${aside}`
+}
 const TONES = { good: 'text-[#a6efba]', bad: 'text-[#ffb0a5]', plain: 'text-white' }
 
 /** Two campuses are never built at once: the next waits for the last to finish or give up. */
@@ -215,6 +216,8 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
   /** What to do on landing: start a semester, or find whoever sent the link. */
   const wants = useRef<'class' | 'friend' | null>(null)
   const goingTo = useRef('')
+  /** Counts the places asked for, so that one still being fetched can tell it is no longer wanted. */
+  const choice = useRef(0)
   const lineId = useRef(0)
   const beforeSelfie = useRef<View>('first')
   /** What a freshly built world needs to be told, and what frame handlers need to know. */
@@ -504,14 +507,21 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
     if (!world) return
     const tie = !walk && tieOf(world)
     if (tie && !sure) return ask({ words: tie.words, go: () => goThere(to, { sure: true }), note: to.label })
-    const part = to.kind === 'room' && ROOM_PARTS[to.id]
-    if (part && !walk && world.late.state(part) !== 'on') {
-      say('one moment. looking for the key')
-      void world.late.want(part).then(up => {
-        if (up) goThere(to, { sure: true })
-        else say('that room hasn\'t come down yet. blame the signal, and try again')
-      })
-      return closePanel()
+    const chosen = ++choice.current
+    const part = partOf(to)
+    if (part && world.late.state(part) !== 'on') {
+      const coming = world.late.want(part)
+      // On foot it has the whole way there to turn up, and a place has its outside to look at.
+      if (!walk && to.kind !== 'place') {
+        const room = to.kind === 'room'
+        say(room ? 'one moment. looking for the key' : `one moment. they are still putting up the ${to.label}`)
+        void coming.then(up => {
+          if (chosen !== choice.current) return
+          if (up) goThere(to, { sure: true })
+          else say(`${room ? 'that room' : `the ${to.label}`} hasn't come down yet. blame the signal, and try again`)
+        })
+        return closePanel()
+      }
     }
     if (tie) tie.cut()
     setPanel(null)
@@ -678,7 +688,7 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
       {hud && social && <Arriving of={LATER.social} world={world} ticker={ticker} />}
 
       <div {...CORNER} className={`${ROOMY} pointer-events-none absolute left-[var(--left)] right-[calc(var(--right)+124px)] top-[var(--top)] flex flex-col items-start gap-2 md:right-[calc(var(--right)+184px)] ${photo ? 'hidden' : ''} ${walking ? '' : 'z-10'}`}>
-        <div data-thin className={`pointer-events-auto flex max-w-full items-center rounded-lg lg:max-w-[calc(50vw-12rem-28px)] [@media(max-height:480px)]:max-w-[208px]! ${glass}`}>
+        <div data-thin className={`pointer-events-auto flex max-w-full items-center rounded-lg lg:max-w-[calc(50vw-var(--spacing)*44-44px)] [@media(max-height:480px)]:max-w-[208px]! ${glass}`}>
           <Link href="/" prefetch={false} aria-label="leave campus, back to sanjai's site" className={`grid h-11 min-w-11 touch-manipulation grid-flow-col place-items-center gap-2 rounded-lg px-3 text-xs hover:bg-white/10 ${focus}`}>
             <ArrowLeft size={16} aria-hidden="true" />{!walking && 'sanjai'}
           </Link>
@@ -699,7 +709,7 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
             attend()
           }} data-thin data-semester aria-keyshortcuts="T" className={`[[data-playing]~&]:hidden pointer-events-auto flex min-h-11 touch-manipulation items-center gap-2 rounded-lg px-3 text-xs hover:bg-black/85 pointer-fine:min-h-9 ${glass} ${focus}`}>
             <CapInline id="semester" />
-            <span className="text-left">attend semester {nextSemester(world) + 1}{settled && !recall('best', 0, isNumber) && <span className="block text-[11px] text-white/70">five classes, one clock</span>}</span>
+            <span className="text-left">attend semester {nextSemester(world) + 1}{settled && !recall('best', 0, isNumber) && <span className="block text-[min(0.6875rem,14px)] text-white/70">five classes, one clock</span>}</span>
           </button>
         )}
         {hud && result && !running && (
@@ -717,7 +727,7 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
 
       {hud && (
         <>
-          <div {...CORNER} className="pointer-events-none absolute right-[var(--right)] top-[var(--top)] flex flex-col items-end gap-3 in-data-[hands=touch]:gap-2">
+          <div {...CORNER} className={`${ROOMY} pointer-events-none absolute right-[var(--right)] top-[var(--top)] flex flex-col items-end gap-3 in-data-[hands=touch]:gap-[8px]`}>
             <Arriving of={LATER.mini} fallback={<div className="size-[min(7rem,112px)] rounded-xl border border-white/25 bg-[#0f1418]/60 md:size-[160px] [@media(max-height:480px)]:size-[112px]" />} world={world} campus={campus} ticker={ticker} onOpen={() => open('map')} />
             <div className="flex max-w-[112px] flex-wrap justify-end gap-[8px]">
               <GoToButton onPress={() => open('goto')} />
@@ -727,14 +737,14 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
           </div>
 
           {/* An open panel leaves the left of a wide screen, or the top of a narrow one. */}
-          <div role="status" className={`${ROOMY} pointer-events-none absolute inset-x-0 bottom-[calc(var(--bottom)+max(128px,6rem+26px))] flex flex-col items-center gap-1.5 px-4 text-center text-sm in-data-[hands=touch]:bottom-[calc(var(--bottom)+206px)] in-data-[hands=touch]:[@media(max-height:700px)_and_(min-height:481px)_and_(max-width:480px)]:pr-[136px] [@media(max-height:480px)]:inset-x-[180px] in-data-[hands=touch]:[@media(max-height:480px)]:bottom-[calc(var(--bottom)+96px)] ${panel && !isTab(panel) ? 'max-sm:bottom-[calc(72dvh+12px)]! sm:right-[calc(var(--right)+min(24rem,48vw))]!' : ''}`}>
-            {lines.map(line => <p key={line.id} className={`max-w-[34rem] select-text rounded-lg bg-[#0f1418]/90 [@media(max-height:480px)_and_(max-width:720px)]:text-[min(0.875rem,14px)] px-3.5 py-1.5 leading-snug ${TONES[line.tone]}`}>{line.text}</p>)}
+          <div role="status" data-remarks className={`${ROOMY} pointer-events-none absolute inset-x-0 bottom-[calc(var(--bottom)+max(128px,var(--spacing)*24+26px))] flex flex-col items-center gap-1.5 px-4 text-center text-sm in-data-[hands=touch]:bottom-[calc(var(--bottom)+190px+min(1rem,26px))] in-data-[hands=touch]:[@media(max-height:700px)_and_(min-height:481px)_and_(max-width:480px)]:pr-[136px] [@media(max-height:480px)]:inset-x-[180px] in-data-[hands=touch]:[@media(max-height:480px)]:bottom-[calc(var(--bottom)+96px)] ${panel ? besides(panel) : ''}`}>
+            {lines.map(line => <p key={line.id} className={`max-w-[min(34rem,544px)] select-text rounded-lg bg-[#0f1418]/90 [@media(max-height:480px)_and_(max-width:720px)]:text-[min(0.875rem,14px)] px-3.5 py-1.5 leading-snug ${TONES[line.tone]}`}>{line.text}</p>)}
           </div>
 
           <Arriving of={LATER.keys} world={world} ticker={ticker} quiet={!!panel || !!menu || running || lines.length > 0} />
           <Arriving of={LATER.mouse} />
 
-          <div data-row className="pointer-events-none absolute bottom-[var(--bottom)] right-[var(--right)] flex items-end gap-2"><ForKeys>
+          <div data-row className={`${ROOMY} pointer-events-none absolute bottom-[var(--bottom)] right-[var(--right)] flex items-end gap-2`}><ForKeys>
             <div className="flex gap-2">
               <ViewButton view={view} onPress={() => look()} />
               <IconButton icon={Camera} label="photo" words cap="photo" onPress={startPhoto} />
@@ -750,7 +760,7 @@ export function Campus({ endpoint, maps, plan }: { endpoint: string; /** Where t
       {walking && <Controls world={world} ticker={ticker} view={view} photo={photo} busy={!!panel || !!menu} emoting={wheel} onEmoting={setWheel} onEmote={emote} onView={() => look()} />}
 
       {photo && walking && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--bottom)+20px)] flex justify-center gap-2 text-sm">
+        <div className={`${ROOMY} pointer-events-none absolute inset-x-0 bottom-[calc(var(--bottom)+20px)] flex justify-center gap-2 text-sm`}>
           <button type="button" onClick={event => {
             letGo(event)
             void takePhoto()

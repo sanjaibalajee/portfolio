@@ -19,8 +19,8 @@ export type Desk = {
   random?: () => number
 }
 
-const at = (person: Person, spot: { x: number; z: number }, reach: number) =>
-  person.where === 'common room' && Math.hypot(person.at.x - spot.x, person.at.z - spot.z) < reach
+const at = ({ where, at, stands: { x, z } = at }: Person, spot: { x: number; z: number }, reach: number) =>
+  where === 'common room' && Math.hypot(x - spot.x, z - spot.z) < reach
 /** How near counts as being at a seat, or at an end of the table-tennis table. The same for us and for everyone we see, or a player could have left by their own count and still be there by ours. */
 export const REACH = { seat: 0.7, end: 1 }
 

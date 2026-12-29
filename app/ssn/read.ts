@@ -5,7 +5,7 @@ import type { Score } from '@/lib/ssn-live/protocol'
 import type { World } from '@/lib/ssn-world'
 import { COFFEES } from '@/lib/ssn-world/coffee-spots'
 import { directory, standBack, type Spot } from '@/lib/ssn-world/directory'
-import { PLACES } from '@/lib/ssn-world/places'
+import { LIBRARY, PLACES } from '@/lib/ssn-world/places'
 import { plazaSpot } from '@/lib/ssn-world/plaza'
 import type { Result } from '@/lib/ssn-world/semester'
 import { SHOPS } from '@/lib/ssn-world/shop-spots'
@@ -101,7 +101,7 @@ export const spotsOf = (world: World): Spot[] => {
 /** Where you land for a named place, and what you face there. */
 export function placeOf(world: World, id: string): Place | null {
   if (id === 'tower') return plazaSpot(world.stage, (x, z) => (world.people as { taken?: (x: number, z: number) => boolean }).taken?.(x, z) === true)
-  const known = [...PLACES, ...COUNTERS].find(place => place.id === id)
+  const known = [...PLACES, LIBRARY, ...COUNTERS].find(place => place.id === id)
   if (known) return known
   const spot = spotsOf(world).find(each => each.id === id)
   return spot ? standBack(spot, world.blocked) : null

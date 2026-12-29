@@ -3,7 +3,7 @@
  * a request into an `Ask` with `readAsk` and hand it to the one `Box`, so they can't behave differently.
  *
  * What is written down: the newest 60 confessions for 30 days, those hidden by reports for as long, and the day each went up. Apart
- * from those, and for limits only, how much each network did that day, under a hash that changes daily (tally.ts); and for every
+ * from those, and for limits only, how much each network did that day, under a hash that changes daily, and how much all did (tally.ts); and for every
  * slip four letters of a hash for whoever reacted to it or reported it, different for each slip and each button, which tell two networks apart and
  * lead back to nobody. No time of day is ever written down, and lists are kept in an order that says nothing about when.
  */
@@ -48,7 +48,8 @@ export const ALL_PUSHES = 40
 export const ENOUGH_REPORTS = 3
 /** Slips one network may report in a day. Anybody reads the whole board in a sitting, and hardly ever finds ten to report. */
 export const REPORTS_A_DAY = 10
-const MOST_HIDDEN = 200
+/** Hidden slips the owner hasn't looked at. With so many waiting nobody is looking after the board, so it takes ready-made halves only until some are dealt with. None of them is dropped to make room. */
+export const MOST_WAITING = 200
 /** The largest request anyone may send, in bytes: 120 letters of any script, and what goes round them. */
 const LARGEST_ASK = 1024
 const MOST_ADDRESSES = 2000
@@ -259,13 +260,13 @@ export class Box {
     this.old = !!kept && kept.version !== STATE
     this.state = kept?.version === STATE ? kept : blank(kept?.slips)
     this.pins = new Tally(this.state.pins)
-    this.pushes = new Tally(this.state.pushes)
+    this.pushes = new Tally(this.state.pushes, true)
     this.reports = new Tally(this.state.reports)
   }
 
   answer(ask: Ask, mode: ChatMode, now: number): Answer {
     const old = this.tidy(now)
-    const answer = this.decide(ask, mode, now)
+    const answer = this.decide(ask, mode === 'on' && this.state.hidden.length >= MOST_WAITING ? 'phrases' : mode, now)
     return old ? { ...answer, changed: true } : answer
   }
 
@@ -389,7 +390,7 @@ export class Box {
   private hide(slip: KeptSlip) {
     const { state } = this
     state.slips = state.slips.filter(one => one !== slip)
-    state.hidden = [slip, ...state.hidden].slice(0, MOST_HIDDEN)
+    state.hidden = [slip, ...state.hidden]
     this.marksOf(slip.id).report = ''
     this.forget()
   }

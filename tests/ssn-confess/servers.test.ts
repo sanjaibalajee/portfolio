@@ -191,6 +191,44 @@ test('a slip that has been taken down never comes back out of the worker\'s memo
   assert.equal(await slips(), 503)
 })
 
+test('two seconds after a slip is taken down through another copy of the worker, nobody is shown it', async () => {
+  const made = await worker('on')
+  const { slip } = (await made.send('', post(FREE))).body as { slip: { id: string } }
+  ahead += 10_000
+  let arrive = () => {}
+  let hasLeft = () => {}
+  const left = new Promise<void>(resolve => (hasLeft = resolve))
+  made.clock.before = () => new Promise(resolve => {
+    arrive = resolve
+    made.clock.before = async () => {}
+    hasLeft()
+  })
+  const slow = made.send('')
+  await left
+  // Straight to the object, so this copy hears nothing of it.
+  await made.thing.fetch(new Request('https://confessions/', { method: 'POST', body: JSON.stringify({ kind: 'remove', id: slip.id }) }))
+  ahead += 3000
+  arrive()
+  const slips = ({ body }: { body: unknown }) => (body as { slips: unknown[] }).slips
+  assert.deepEqual(slips(await slow), [], 'an answer three seconds old is asked for again')
+  assert.deepEqual(slips(await made.send('')), [])
+})
+
+test('an answer is as old as the question, and is not kept for two seconds more', async () => {
+  const made = await worker('on')
+  const { slip } = (await made.send('', post(FREE))).body as { slip: { id: string } }
+  ahead += 10_000
+  made.clock.before = async () => {
+    made.clock.before = async () => {}
+    ahead += 1500
+  }
+  const count = async () => ((await made.send('')).body as { slips: unknown[] }).slips.length
+  assert.equal(await count(), 1)
+  await made.thing.fetch(new Request('https://confessions/', { method: 'POST', body: JSON.stringify({ kind: 'remove', id: slip.id }) }))
+  ahead += 600
+  assert.equal(await count(), 0)
+})
+
 test('only our own pages may ask, for this as for the rest', async () => {
   for (const each of [(await worker('on')).send, await local('on')]) {
     assert.equal((await each('', { origin: 'https://evil.example' })).status, 403)

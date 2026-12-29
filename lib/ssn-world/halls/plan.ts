@@ -90,17 +90,15 @@ export function hallsOf(campus: Campus): Hall[] {
 /** A building with a name: what the signs, the map and the jump list call it, and where you walk in. */
 export type Named = { id: string; name: string; door: Point; face: Point; middle: Point; top: number }
 
-/** The library sits in the arched middle of the electronics building, whose own door is under its lettering to the east. */
-const SHARED: Record<string, { own: Partial<Named>; also: Partial<Named>[] }> = {
-  ece: { own: { door: [0, 185.5], face: [0, -1], middle: [0, 193] }, also: [{ id: 'library', name: 'Central Library', middle: [-64, 208] }] },
+/** The way into the electronics building that people use is under its lettering, east of the arched middle. */
+const FRONTS: Record<string, Partial<Named>> = {
+  ece: { door: [0, 185.5], face: [0, -1], middle: [0, 193] },
 }
 
 /** Free of three.js, so the page can list these before the world loads. */
 export function namedHalls(campus: Campus): Named[] {
-  return hallsOf(campus).filter(hall => hall.name).flatMap(hall => {
+  return hallsOf(campus).filter(hall => hall.name).map(hall => {
     const wing = mainWing(hall)
-    const named: Named = { id: hall.id, name: hall.name!, door: hall.door!.at, face: hall.door!.face, middle: centroid(wing.outer), top: Math.max(...hall.wings.map(roofOf)) + PARAPET }
-    const shared = SHARED[hall.id]
-    return shared ? [{ ...named, ...shared.own }, ...shared.also.map(other => ({ ...named, ...other }))] : [named]
+    return { id: hall.id, name: hall.name!, door: hall.door!.at, face: hall.door!.face, middle: centroid(wing.outer), top: Math.max(...hall.wings.map(roofOf)) + PARAPET, ...FRONTS[hall.id] }
   })
 }

@@ -22,7 +22,7 @@ function Sample({ id, icon: Panel }: { id: string; icon?: Button['icon'] }) {
   const Icon = ICONS[id]
   const look = id === 'act' ? 'bg-[#ffcf4a] text-neutral-950' : id === 'stick' ? 'rounded-full! border-white/40' : 'bg-white/5'
   return (
-    <span aria-hidden="true" className={`grid h-9 w-14 shrink-0 place-items-center rounded-lg border border-white/20 text-xs font-semibold ${look}`}>
+    <span aria-hidden="true" className={`grid h-9 w-[3.5rem] shrink-0 place-items-center rounded-lg border border-white/20 text-xs font-semibold ${look}`}>
       {Panel ? <Panel size={17} /> : Icon ? <Icon size={17} strokeWidth={1.75} /> : id === 'stick' ? <span className="size-3.5 rounded-full bg-white/70" /> : id === 'act' ? 'do it' : WORDS[id]}
     </span>
   )

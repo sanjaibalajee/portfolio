@@ -8,6 +8,7 @@ import { recall, remember } from '@/lib/ssn-world/memory'
 import { meaningNow, printOf } from './hands'
 import { CapInline, LOOK, PALE, useHands } from './keys'
 import { useFrame, type Ticker } from './ticker'
+import { ROOMY } from './ui'
 
 const nothing = () => ''
 const MOVES = ['forward', 'left', 'back', 'right', 'run', 'jump'] as const
@@ -60,7 +61,7 @@ export function FirstKeys({ world, ticker, quiet }: { world: World; ticker: Tick
   if (stage === 'gone' || hands !== 'keys') return null
   const shown = stage === 'on' && !quiet
   return (
-    <div aria-hidden="true" data-first-keys className={`pointer-events-none absolute bottom-[calc(var(--bottom)+12px)] left-[var(--left)] max-[820px]:bottom-[calc(var(--bottom)+60px)] rounded-xl bg-[#0f1418]/80 p-3 text-xs text-white transition-opacity duration-700 ${shown ? 'opacity-100' : 'opacity-0'}`}>
+    <div aria-hidden="true" data-first-keys className={`${ROOMY} pointer-events-none absolute bottom-[calc(var(--bottom)+12px)] left-[var(--left)] max-[820px]:bottom-[calc(var(--bottom)+46px+min(0.875rem,28px))] rounded-xl bg-[#0f1418]/80 p-3 text-xs text-white transition-opacity duration-700 ${shown ? 'opacity-100' : 'opacity-0'}`}>
       <div ref={box} className="grid w-max grid-cols-[repeat(3,30px)_6px_auto] gap-1">
         {MOVES.map(id => (
           <span key={id} data-key={id} className={`grid h-[30px] place-items-center rounded-md border border-b-[3px] border-white/40 bg-white/10 font-semibold transition-colors data-down:border-[#ffcf4a] data-down:bg-[#ffcf4a] data-down:text-neutral-950 ${SPOTS[id]}`}>

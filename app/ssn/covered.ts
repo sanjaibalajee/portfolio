@@ -17,7 +17,10 @@ export const COVERED = '[data-covered]{opacity:0!important;transition:none!impor
 
 /** Hides what the open panels lie over, and brings back the rest. */
 export function hideCovered(root: ParentNode = document) {
-  const panels = [...root.querySelectorAll<HTMLDialogElement>('dialog[open]')].map(each => each.getBoundingClientRect())
+  const dialogs = [...root.querySelectorAll<HTMLElement>('dialog[open]')]
+  // What is being said is pushed up among the buttons by a panel, which has them out of use anyway.
+  const said = dialogs.length ? root.querySelectorAll<HTMLElement>('[data-remarks] > p') : []
+  const panels = [...dialogs, ...said].map(each => each.getBoundingClientRect())
   for (const unit of root.querySelectorAll(UNITS)) {
     // The dock leaves its own box when a phone is on its side.
     const boxes = unit.querySelector('nav') ? [...unit.children] : [unit]

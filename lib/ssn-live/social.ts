@@ -16,6 +16,8 @@ export type Person = {
   avatar: Avatar
   /** Zeros for anyone in their own room, anyone you have muted, and anyone who hasn't said where they stand yet. */
   at: { x: number; z: number }
+  /** Only for somebody you have muted: where they stand all the same. For the seats at the tables, which stay taken whether or not you care to see who has them. */
+  stands?: { x: number; z: number }
   where: Where
   me: boolean
   /** They would rather nobody hopped over to them. */
@@ -86,9 +88,10 @@ export type Social = {
   isMuted(ref: number | undefined): boolean
   /** The names of everyone you have muted, as they are now. */
   muted(): string[]
-  report(line: Line): void
-  /** Reports someone for the name they typed, and hides them the same way. */
-  reportName(ref: number): void
+  /** Hides them, whatever happens, and says whether the report went out: 'too fast' after several in a row, 'alone' when nobody could be reached. It may be asked again. */
+  report(line: Line): Sent
+  /** The same for the name they typed. 'not allowed' once they have left or go by a made-up one. */
+  reportName(ref: number): Sent
 
   jukebox(): Jukebox
   onJukebox(listener: () => void): () => void

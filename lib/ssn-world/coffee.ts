@@ -230,7 +230,8 @@ export function brewCoffee(stage: Stage, map: readonly Spot[], onFind: (id: stri
     update() {
       settle()
       sift()
-      if (!stage.player.enabled || found.size === total) return
+      // All of it is kept out of sight until its shaders are ready.
+      if (!stage.player.enabled || found.size === total || cups.parent?.visible === false) return
       const { x, y, z } = stage.player.position
       for (let i = 0; i < total; i++) {
         const spot = spots[i]

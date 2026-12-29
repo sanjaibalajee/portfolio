@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createCompany, type Member } from '../../lib/ssn-live/company'
+import { nameOf } from '../../lib/ssn-live/protocol'
 import { encodeName, encodeReport, encodeSay, encodeSong, encodeState, stillState } from '../../lib/ssn-live/wire'
 import { setUp } from './place'
 
@@ -108,9 +109,9 @@ test('reports from another quarter of an hour do not add up', () => {
 })
 
 /** The page's side, hearing exactly what the room sends. */
-function listen(place: Place, key: string) {
+function listen(place: Place, key: string, wish: number | null = null) {
   const members = new Map<number, Member>()
-  const visitor = place.join(key)
+  const visitor = place.join(key, key, wish)
   let read = 0
   const mine = { name: visitor.id - 1, called: '' }
   const company = createCompany({
@@ -217,4 +218,50 @@ test('muting from an old line, and knowing your own, go by the person and not by
   kind.says(encodeSay(false, 'and good night'))
   me.catchUp()
   assert.deepEqual(me.company.social.lines().map(({ mine }) => mine), [true, false, false])
+})
+
+test('a report says whether it went out, whatever becomes of the mute', () => {
+  const place = setUp()
+  const me = listen(place, 'me')
+  const rude = Array.from({ length: 7 }, (_, i) => place.join(`rude${i}`))
+  for (const [i, one] of rude.entries()) {
+    one.says(encodeState(stillState()))
+    one.says(encodeName(one.id - 1, `ravi ${'abcdefg'[i]}`))
+    one.says(encodeSay(false, `something nasty, ${'abcdefg'[i]}`))
+  }
+  me.catchUp()
+  const { social } = me.company
+  const reports = () => place.room.memory().chat.reports.length
+  assert.deepEqual(rude.slice(0, 6).map(({ person }) => social.reportName(person!.ref)), ['sent', 'sent', 'sent', 'sent', 'sent', 'too fast'])
+  assert.equal(social.report(social.lines()[0]), 'too fast')
+  assert.deepEqual([social.muted().length, reports()], [7, 5])
+  place.room.leave(rude[0].slot)
+  me.catchUp()
+  assert.equal(social.reportName(rude[0].person!.ref), 'not allowed')
+})
+
+test('a song stays with whoever asked for it when their made-up name goes to somebody else', () => {
+  const place = setUp()
+  const anu = place.join('anu')
+  anu.says(encodeSong('add', 100_011))
+  anu.says(encodeSong('add', 100_012))
+  place.pass(200)
+  const back = listen(place, 'watcher')
+  back.catchUp()
+  assert.equal(back.company.social.jukebox().queue[0].by, nameOf(anu.id - 1))
+  place.room.leave(anu.slot)
+  const next = listen(place, 'next', anu.id - 1)
+  assert.equal(next.id, anu.id)
+  next.catchUp()
+  const { social } = next.company
+  assert.deepEqual(social.jukebox().queue, [{ track: 100_012, by: 'someone who left', votes: 1, mine: false, voted: false }])
+  assert.equal(social.jukebox().playing?.by, 'someone who left')
+  assert.equal(social.voteSong(100_012), 'sent')
+  next.catchUp()
+  assert.deepEqual(social.jukebox().queue.map(({ votes, mine, voted }) => [votes, mine, voted]), [[2, false, true]])
+  // Whoever did ask has it back when they are, whatever they are called by now.
+  const again = listen(place, 'anu')
+  assert.notEqual(again.id, anu.id)
+  again.catchUp()
+  assert.equal(again.company.social.jukebox().queue[0].mine, true)
 })

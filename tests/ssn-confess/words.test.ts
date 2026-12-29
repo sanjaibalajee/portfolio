@@ -69,6 +69,32 @@ test('a plain threat, and not everybody who has hurt somebody or been hurt', () 
   for (const line of ordinary) assert.equal(objection(line), null, line)
 })
 
+test('a threat against anybody at all, by name, by job or in another language, here and in the chat', () => {
+  const [hurt, punch, kill, stab] = ['truh', 'hcnup', 'llik', 'bats'].map(word => [...word].reverse().join(''))
+  const threats = [
+    'i will find you and kill you', 'ill wait outside and stab ravi',
+    `i will ${hurt} Ravi after class`, `I'll ${hurt} ravi`, `i will seriously ${hurt} ravi kumar`, `will ${hurt} ravi after class`, `im gonna ${stab} priya`, `i am going to ${kill} Arjun tomorrow`, `lets ${kill} ravi`, `i am planning to attack ravi`,
+    `i will ${punch} the new warden`, `i will ${hurt} my roommate tonight`, `i will ${hurt} that mech guy`, `i will ${hurt} that ravi`, `i will ${kill} one of them`, `i will ${kill} everyone in this hostel`, `i will slap her tomorrow`, `i will ${punch} and kick ravi`,
+    'i will beat ravi up', 'i will beat up ravi after class', 'i will beat ravi with a stick', "i will break ravi's legs", 'i will burn ravi alive', 'i will throw acid on priya', 'i will make ravi suffer', `i will ${hurt} Ravi's brother`,
+    `i will ${hurt} r a v i`, `i w1ll ${hurt} R4vi`, `i will ${hurt} ரவி`,
+    'ravi ya adippen', 'raviya nalla adippen', 'avana odhaippen', 'un kaala odachiduven', 'ravi ko maarunga', 'usko maarunga', 'ravi ko peetunga', 'teri haddi tod dunga', 'ரவியை அடிப்பேன்', 'அவனை குத்துவேன்', 'रवि को मारूंगा', 'उसे मार डालूंगा',
+  ]
+  for (const line of threats) {
+    assert.equal(objection(line), 'rude', line)
+    assert.ok(isRude(line), line)
+  }
+  const ordinary = [
+    'i will kill this exam', 'this lab is killing me', 'i will beat the mech team at cricket', 'the mess food will kill me', 'i will beat ravi at carrom', 'i will kill ravi at carrom', 'i will thrash mech at cricket', 'i want to beat ravi in the next exam',
+    'i will kill time in the library', 'i want to kill the mosquitoes', 'we will kill two birds', 'i am killing time', 'lets kill it', 'i will kill for a dosa', 'i will murder this song at the fest', 'i will watch kill bill tonight', 'i will kill this exam guys',
+    'i will attack the biryani', 'i will attack dinner first', 'i will hit the gym', 'i will hit snooze again', 'i will hit ravi up later', 'i will kick the ball', 'i will kick myself for this', 'i will shoot a film', 'i will shoot ravi a mail', "i will shoot ravi's video",
+    "i will hurt ravi's feelings", 'i will never hurt ravi', "i don't want to hurt ravi", 'i am scared i will hurt ravi', 'ravi will kill me', 'my legs will hurt after sports day', 'i will hurt tomorrow after leg day', 'i will choke in the viva', 'i will punch my ticket',
+    'i will break the record', 'i will break my head over this assignment', 'i will cut the cake', 'will ravi come today', 'i will miss ravi', 'i will tell ravi everything',
+    'six adippen', 'bunk adippen', 'class ah cut adippen', 'six ah adippen', 'chakka maarunga', 'ball ko maarunga', 'record tod dunga', 'சிக்ஸ் அடிப்பேன்', 'मैं गेंद को मारूंगा',
+  ]
+  for (const line of ordinary) assert.equal(objection(line), null, line)
+  assert.equal(objection(`i will ${kill} ravi and then ${kill} myself`), 'care')
+})
+
 test('the kind word comes before any telling off', () => {
   for (const line of ['fucking want to die', 'i want to die, call 98765 43210', 'i will kill you and then kill myself', 'i want to d1e', 'i want to.die', `i want to die ${'and nobody cares '.repeat(9)}`]) assert.equal(objection(line), 'care', line)
 })

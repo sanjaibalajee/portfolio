@@ -266,7 +266,7 @@ test('songs follow the clock: nothing is sent when one ends, and latecomers hear
   assert.equal(world.due, null, 'no timer keeping it awake')
   const late = new Jukebox()
   late.load(join().all('jukebox')[0].jukebox, world.now)
-  for (const box of [page, late]) assert.deepEqual(box.playing(world.now), { track: 100_012, by: a.id, startedAt: started + SONG_TURN })
+  for (const box of [page, late]) assert.deepEqual(box.playing(world.now), { track: 100_012, by: a.id, ref: a.person!.ref, startedAt: started + SONG_TURN })
   pass(SONG_TURN)
   // Then the setlist, the same for everyone, for as long as you like, with no memory needed.
   for (let i = 0; i < 50; i++) {

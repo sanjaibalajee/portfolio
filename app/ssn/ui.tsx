@@ -32,6 +32,11 @@ export const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 foc
 /** Blur is lovely and expensive, so phones and the light setting get a more solid background instead. */
 export const glass = 'border border-white/15 bg-[#0f1418]/85 text-white shadow-[0_2px_12px_rgb(0_0_0/.25)] pointer-fine:bg-[#0f1418]/75 pointer-fine:backdrop-blur-md [[data-light]_&]:bg-[#0f1418]/85 [[data-light]_&]:backdrop-blur-none'
 
+/** With large text on, what lies over the view grows too, up to where it would push the next thing off the screen. */
+export const ROOMY = '[--spacing:min(0.25rem,5px)] [--text-sm:min(0.875rem,20px)] [--text-xs:min(0.75rem,18px)] [--text-2xl:min(1.5rem,32px)] [@media(max-height:640px)]:[--spacing:min(0.25rem,4px)] [@media(max-height:640px)]:[--text-sm:min(0.875rem,18px)] [@media(max-height:640px)]:[--text-xs:min(0.75rem,16px)] in-data-[hands=touch]:[--spacing:min(0.25rem,5px)] in-data-[hands=touch]:[--text-sm:min(0.875rem,18px)] in-data-[hands=touch]:[--text-xs:min(0.75rem,16px)] in-data-[hands=touch]:[--text-2xl:min(1.5rem,28px)] [@media(max-height:480px)]:[--spacing:min(0.25rem,4px)]! [@media(max-height:480px)]:[--text-sm:min(0.875rem,16px)]! [@media(max-height:480px)]:[--text-xs:min(0.75rem,14px)]! [@media(max-height:480px)]:[--text-2xl:min(1.5rem,24px)]!'
+/** The same for panels. Their words grow further, since a panel scrolls, but the gaps round them don't, or there would be no room left to read in. */
+export const ROOMY_PANEL = '[--spacing:min(0.25rem,4.5px)] [@media(max-width:1000px)]:[--text-sm:min(0.875rem,24px)] [@media(max-width:1000px)]:[--text-xs:min(0.75rem,20px)] [@media(max-width:1000px)]:[--text-base:min(1rem,24px)] [@media(max-height:480px)]:[--spacing:min(0.25rem,4px)]! [@media(max-height:480px)]:[--text-sm:min(0.875rem,20px)]! [@media(max-height:480px)]:[--text-xs:min(0.75rem,17px)]! [@media(max-height:480px)]:[--text-base:min(1rem,20px)]!'
+
 const base = `min-h-11 touch-manipulation rounded-lg px-4 font-semibold transition-colors disabled:opacity-50 ${focus}`
 export const button = {
   main: `${base} bg-[#ffcf4a] text-neutral-950 hover:bg-[#ffdd80]`,
@@ -148,10 +153,10 @@ export function Slider({ label, note, min, max, step, value, shown, onChange }: 
   return (
     <label className="block">
       <span className="flex min-h-11 items-center gap-3">
-        <span className="w-24 shrink-0">{label}</span>
+        <span className="w-[min(6rem,7em)] shrink-0">{label}</span>
         <input type="range" min={min} max={max} step={step} value={value} aria-valuetext={shown} onChange={event => onChange(Number(event.target.value))}
           className={`h-11 min-w-0 flex-1 touch-pan-y accent-[#ffcf4a] ${focus}`} />
-        <span className="w-10 shrink-0 text-right tabular-nums text-white/65" aria-hidden="true">{shown}</span>
+        <span className="w-[min(2.5rem,3em)] shrink-0 text-right tabular-nums text-white/65" aria-hidden="true">{shown}</span>
       </span>
       {note && <span className="-mt-1.5 block pb-1.5 text-xs leading-snug text-white/65">{note}</span>}
     </label>
