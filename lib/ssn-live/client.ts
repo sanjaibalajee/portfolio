@@ -8,7 +8,7 @@ import { createCompany, type Member } from './company'
 import { take } from './limits'
 import { readCalled } from './names'
 import {
-  AVOID_MOST, believable, BELIEVABLE, CAMPUS_CODE, campusCode, CLOSE, isParty, MY_ROOM, PING_EVERY, nameOf, readName, RIDES, SEEN_EVERY, SEND_EVERY, SETTLE, shownName, spareCampus, VERSION,
+  AVOID_MOST, believable, BELIEVABLE, CAMPUS_CODE, campusCode, CLOSE, isParty, MY_ROOM, PING_EVERY, nameOf, readName, RIDES, SEEN_EVERY, SEND_EVERY, TICK_EVERY, SETTLE, shownName, spareCampus, VERSION,
   type Board, type Score,
 } from './protocol'
 import type { Social } from './social'
@@ -734,8 +734,8 @@ export function createLive(stage: Stage, endpoint: string): Live {
         askTheTime()
         handIn()
         const at = local() - lag - BEHIND
-        // The way here is known from the clock, and the way there takes about as long.
-        const old = (BEHIND + 2 * Math.max(0, Math.min(250, clock.now() - local() + lag))) / 1000
+        // The way here is known from the clock, and the way there takes about as long. In between it waits for the server's next round.
+        const old = (BEHIND + TICK_EVERY / 2 + 2 * Math.max(0, Math.min(250, clock.now() - local() + lag))) / 1000
         for (const other of others.values()) {
           other.track.follow(at, delta)
           show(other)
