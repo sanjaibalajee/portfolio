@@ -42,8 +42,8 @@ export const PANELS: PanelEntry[] = [
   { id: 'games', label: 'games', note: 'seven quick games, and what is on today', key: 'g', icon: GamesIcon, load: () => import('./games'), needs: 'games', badge: watchGames },
 ]
 
-/** Anything `open` can show in the frame. The confession board has no button on the dock: it is opened at the board and from the menu. */
-export const isPanel = (id: string) => id === 'confess' || PANELS.some(panel => panel.id === id)
+/** Anything `open` can show in the frame. The confession board and feature requests have no button on the dock: they are opened from the menu. */
+export const isPanel = (id: string) => id === 'confess' || id === 'requests' || PANELS.some(panel => panel.id === id)
 
 /** Opens a panel from anywhere, the world included: `window.dispatchEvent(new CustomEvent('ssn-open', { detail: 'music' }))`. */
 export const OPEN_EVENT = 'ssn-open'

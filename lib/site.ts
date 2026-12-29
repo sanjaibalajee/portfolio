@@ -2,6 +2,7 @@ export const siteUrl = new URL('https://www.sanjaibalajee.com')
 export const githubUrl = 'https://github.com/sanjaibalajee'
 /** How to help build the campus at /ssn. */
 export const campusGuideUrl = 'https://github.com/sanjaibalajee/portfolio/blob/main/CONTRIBUTING.md'
+export const campusIssueUrl = 'https://github.com/sanjaibalajee/portfolio/issues/new?template=campus.yml'
 export const siteName = 'sanjai balajee'
 export const siteDescription = 'full stack applications, ios apps and agents. notes from sanjai balajee.'
 

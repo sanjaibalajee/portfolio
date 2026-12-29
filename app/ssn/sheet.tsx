@@ -5,6 +5,7 @@ import { X } from 'lucide-react'
 import { shut } from './dialogs'
 import { MISSING, piece, usePiece } from './later'
 import { CONFESSIONS } from './confessions-entry'
+import { REQUESTS } from './requests-entry'
 import { fades, watchFade } from './looks'
 import { PANELS, type SheetProps } from './panels'
 import { button, focus, ROOMY_PANEL } from './ui'
@@ -27,7 +28,7 @@ function Settle({ inside }: { inside: React.RefObject<HTMLDivElement | null> }) 
 }
 
 /** Asked for twice before giving up: a phone between two towers often gets it the second time. */
-const SHEETS = [...PANELS, CONFESSIONS].map(entry => ({ ...entry, body: piece(() => entry.load().catch(entry.load).then(from => from.default)) }))
+const SHEETS = [...PANELS, CONFESSIONS, REQUESTS].map(entry => ({ ...entry, body: piece(() => entry.load().catch(entry.load).then(from => from.default)) }))
 
 /** What goes in the frame, once it and the part of the world it is about have both come down. */
 function Inside({ entry: { body, needs }, props, inside }: { entry: (typeof SHEETS)[number]; props: SheetProps; inside: React.RefObject<HTMLDivElement | null> }) {

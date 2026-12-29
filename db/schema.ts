@@ -134,3 +134,28 @@ export const switchIngestRuns = pgTable("switch_ingest_runs", {
   startedAt: timestamp("started_at").defaultNow().notNull(),
   completedAt: timestamp("completed_at"),
 }, (run) => [index("switch_ingest_runs_started_idx").on(run.startedAt)]);
+
+export const ssnFeatureRequests = pgTable("ssn_feature_requests", {
+  id: serial("id").primaryKey(),
+  idea: varchar("idea", { length: 240 }).notNull(),
+  normalizedIdea: varchar("normalized_idea", { length: 240 }).notNull(),
+  author: varchar("author", { length: 40 }).default("").notNull(),
+  visitorHash: varchar("visitor_hash", { length: 64 }).notNull(),
+  networkHash: varchar("network_hash", { length: 32 }).default("").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (req) => [
+  index("ssn_feature_requests_created_idx").on(req.createdAt),
+  index("ssn_feature_requests_visitor_idx").on(req.visitorHash, req.createdAt),
+  index("ssn_feature_requests_network_idx").on(req.networkHash, req.createdAt),
+]);
+
+export const ssnFeatureRequestVotes = pgTable("ssn_feature_request_votes", {
+  requestId: integer("request_id")
+    .notNull()
+    .references(() => ssnFeatureRequests.id, { onDelete: "cascade" }),
+  visitorHash: varchar("visitor_hash", { length: 64 }).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (vote) => [
+  primaryKey({ columns: [vote.requestId, vote.visitorHash] }),
+  index("ssn_feature_request_votes_request_idx").on(vote.requestId),
+]);
