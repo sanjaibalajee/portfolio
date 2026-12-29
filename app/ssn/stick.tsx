@@ -28,7 +28,7 @@ function follow(walker: World['walker'], box: HTMLElement, ring: HTMLElement, kn
     if (!width) return
     const { left, fixed, size } = handling()
     const style = getComputedStyle(box)
-    const scale = Math.min(SIZES[size], height < 480 ? 1.08 : 2)
+    const scale = Math.min(SIZES[size], height <= 480 ? 1.08 : 2)
     const across = parseFloat(left ? style.paddingRight : style.paddingLeft) + CORNER.x * scale
     fingers.left = left
     fingers.fixed = fixed

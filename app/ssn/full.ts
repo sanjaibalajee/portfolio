@@ -16,6 +16,8 @@ const isApp = () => (navigator as Navigator & { standalone?: boolean }).standalo
 
 export function fullWay(): FullWay {
   if (typeof document === 'undefined') return null
+  // Full screen already, and not by our asking: only whoever opened it that way can undo it.
+  if (isFull() && !document.fullscreenElement) return null
   if (document.fullscreenEnabled) return 'ask'
   return /iPhone|iPod/.test(navigator.userAgent) && !isApp() ? 'swipe' : null
 }
@@ -33,7 +35,7 @@ export function onFull(listener: () => void) {
 }
 
 /** A phone, however it is held. A tablet, or a folding one that is open, has room either way up. */
-const isPhone = () => navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 600
+export const isPhone = () => navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 600
 /** A phone held upright, where the campus isn't played. The page's own shape won't do: a keyboard changes that. */
 export function isUpright() {
   if (typeof document === 'undefined' || !isPhone()) return false
@@ -72,11 +74,21 @@ function raise() {
   if (here instanceof HTMLElement) here.focus({ preventScroll: true })
 }
 
+/** Whether walking in takes the whole screen: on a phone, which has no height to spare, unless it was turned off. */
+export const fullOnEntry = () => isPhone() && fullWay() === 'ask' && savedFull()
+
+/** How often it has been called off. The browser takes a moment to answer, and they may have left by then. */
+let calledOff = 0
 /** Only works from a tap. On a phone it is turned on its side too. The whole document goes, and not the campus alone, or the panels that open over it would be left behind. */
 export async function goFull() {
+  const asked = calledOff
   try {
     if (!isFull()) {
       await document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+      if (asked !== calledOff) {
+        await leaveFull()
+        return false
+      }
       raise()
     }
     await turn()
@@ -87,5 +99,6 @@ export async function goFull() {
   }
 }
 export async function leaveFull() {
+  calledOff++
   if (document.fullscreenElement) await document.exitFullscreen().catch(() => {})
 }

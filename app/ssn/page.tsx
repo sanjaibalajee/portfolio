@@ -14,6 +14,8 @@ export const metadata = {
   manifest: '/ssn/app.webmanifest',
   icons: { apple: '/ssn/icon-180.png' },
   appleWebApp: { capable: true, title: 'ssn campus', statusBarStyle: 'black-translucent' as const },
+  // Next writes only the newer name for it, and older iphones know this one.
+  other: { 'apple-mobile-web-app-capable': 'yes' },
 }
 export const viewport: Viewport = { viewportFit: 'cover', interactiveWidget: 'resizes-content', themeColor: '#16202a' }
 

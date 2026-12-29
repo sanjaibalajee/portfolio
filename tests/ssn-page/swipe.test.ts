@@ -6,14 +6,15 @@ const heard = new EventTarget()
 const marks = new Set<string>()
 const added: { gone: boolean }[] = []
 let typing = false
+let panel = false
 const orientation = Object.assign(new EventTarget(), { type: 'landscape-primary' })
 Object.assign(globalThis, {
-  window: Object.assign(heard, { innerHeight: 326, scrollY: 0 }),
+  window: Object.assign(heard, { innerHeight: 326, scrollY: 0, scrollTo: (_: number, y: number) => void (win.scrollY = y) }),
   screen: { width: 390, height: 844, orientation },
-  history: { scrollRestoration: 'auto' },
   matchMedia: () => Object.assign(new EventTarget(), { matches: false }),
   document: Object.assign(new EventTarget(), {
     fullscreenEnabled: false,
+    querySelector: () => (panel ? {} : null),
     activeElement: { matches: () => typing },
     documentElement: { toggleAttribute: (name: string, on: boolean) => void (on ? marks.add(name) : marks.delete(name)) },
     createElement: () => {
@@ -34,6 +35,7 @@ const settle = (t: { mock: { timers: { tick: (ms: number) => void } } }, height:
 beforeEach(() => {
   device('Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Safari')
   typing = false
+  panel = false
   marks.clear()
   added.length = 0
   orientation.type = 'landscape-primary'
@@ -52,7 +54,6 @@ test('a swipe that puts the bars away is all it takes, and nothing asks again in
   assert.deepEqual(swipeNow(), { open: false, bars: true }, 'only the button')
   stop()
   assert.ok(added[0].gone)
-  assert.equal(history.scrollRestoration, 'auto')
 })
 
 test('a browser that keeps a strip of its own is let off, and turning alone is not a swipe', t => {
@@ -92,6 +93,47 @@ test('turned upright and back, it asks again if the bars came back', t => {
   settle(t, 699)
   orientation.type = 'landscape-primary'
   settle(t, 326)
+  assert.ok(swipeNow().open)
+  stop()
+})
+
+test('asked again far down the page, there is page left to swipe', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const stop = watchSwipe()
+  settle(t, 390, 1300)
+  settle(t, 326)
+  askSwipe()
+  assert.equal(win.scrollY, 100)
+  assert.ok(swipeNow().open)
+  settle(t, 390, 400)
+  assert.deepEqual(swipeNow(), { open: false, bars: false })
+  stop()
+})
+
+test('a finger that stops halfway has not finished', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const touch = (type: string, touches: number) => heard.dispatchEvent(Object.assign(new Event(type), { touches: Array(touches) }))
+  const stop = watchSwipe()
+  settle(t, 326, 0)
+  touch('touchstart', 1)
+  settle(t, 350, 60)
+  assert.ok(swipeNow().open)
+  touch('touchend', 0)
+  settle(t, 390, 200)
+  assert.deepEqual(swipeNow(), { open: false, bars: false })
+  settle(t, 350)
+  assert.ok(swipeNow().bars, 'half a bar is still a bar')
+  stop()
+})
+
+test('an open panel comes first, and the asking after it', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const stop = watchSwipe()
+  panel = true
+  settle(t, 326, 0)
+  assert.ok(!swipeNow().open)
+  panel = false
+  t.mock.timers.tick(300)
   assert.ok(swipeNow().open)
   stop()
 })

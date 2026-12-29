@@ -13,7 +13,7 @@ import { campusGuideUrl, githubUrl } from '@/lib/site'
 import type { Target } from './arrive'
 import { shut } from './dialogs'
 import { scoreText } from './format'
-import { goFull, leaveFull, saveFull } from './full'
+import { goFull, isPhone, leaveFull, saveFull } from './full'
 import { useFull, useFullWay } from './full-button'
 import { HandlingSettings } from './handling'
 import { printOf } from './hands'
@@ -146,11 +146,11 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
   )
 }
 
-/** The whole screen, for as long as they stay and each time they come back. */
-function FullSetting({ touch }: { touch: boolean }) {
+/** The whole screen: now, and on a phone each time they walk in. */
+function FullSetting() {
   const [way, full] = [useFullWay(), useFull()]
   if (way !== 'ask') return null
-  return <Toggle label="full screen" note={touch ? 'puts the browser\'s bars away, now and whenever you walk in' : 'puts the browser\'s bars away'} checked={full} onChange={on => {
+  return <Toggle label="full screen" note={isPhone() ? 'puts the browser\'s bars away, now and whenever you walk in' : 'puts the browser\'s bars away'} checked={full} onChange={on => {
     saveFull(on)
     void (on ? goFull() : leaveFull())
   }} />
@@ -304,7 +304,7 @@ export function Panel(props: PanelProps) {
             </Group>
             <Group title="picture">
               <div className="grid gap-5">
-                <FullSetting touch={touch} />
+                <FullSetting />
                 <Choice name="view" label="view" hint="where the camera sits. the view button changes it too" options={VIEWS} names={VIEW_NAMES} notes={VIEW_NOTES} value={view} onChange={props.onView} />
                 <Choice name="quality" label="picture quality" hint="changing this rebuilds the campus around you, and ends a semester in progress" options={QUALITIES} names={QUALITY_NAMES} notes={QUALITY_NOTES} value={quality} onChange={onQuality} />
                 {props.calm !== null && <Toggle label="battery saver" note="draws 30 pictures a second instead of 60, so the device stays cooler" checked={props.calm} onChange={props.onCalm} />}

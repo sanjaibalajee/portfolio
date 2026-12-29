@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { beforeEach, test } from 'node:test'
-import { fullWay, goFull, isFull, isUpright, leaveFull, savedFull, saveFull } from '../../app/ssn/full'
+import { fullOnEntry, fullWay, goFull, isFull, isUpright, leaveFull, savedFull, saveFull } from '../../app/ssn/full'
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1'
 const CHROME_IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/143.0.0.0 Mobile/15E148 Safari/604.1'
@@ -83,6 +83,7 @@ test('opened from its icon it is full already, and asks for nothing', async () =
   on(ANDROID, { enabled: true })
   mode = 'fullscreen'
   assert.ok(isFull())
+  assert.equal(fullWay(), null, 'and offers no switch that would do nothing')
   await goFull()
   assert.equal(asked.length, 0)
 })
@@ -113,6 +114,28 @@ test('only a phone held upright is asked to turn', () => {
   mode = 'portrait'
   assert.ok(isUpright(), 'an older iphone has only its shape to go by')
   glass.orientation = orientation
+})
+
+test('walking in fills a phone, and not a tablet or a phone where it was turned off', () => {
+  on(ANDROID, { enabled: true })
+  assert.ok(fullOnEntry())
+  Object.assign(glass, { width: 800, height: 1280 })
+  assert.ok(!fullOnEntry())
+  Object.assign(glass, { width: 390, height: 844 })
+  saveFull(false)
+  assert.ok(!fullOnEntry())
+  on(IPHONE)
+  saveFull(true)
+  assert.ok(!fullOnEntry())
+})
+
+test('left before the browser has answered, the rest of the site is not full screen', async () => {
+  on(ANDROID, { enabled: true })
+  const going = goFull()
+  await leaveFull()
+  assert.equal(await going, false)
+  assert.ok(!isFull())
+  assert.deepEqual(turned, [])
 })
 
 test('it is on until turned off, and stays off', () => {
