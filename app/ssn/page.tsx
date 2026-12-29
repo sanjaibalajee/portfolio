@@ -1,0 +1,18 @@
+import type { Viewport } from 'next'
+import { connection } from 'next/server'
+import { pageMetadata } from '@/lib/site'
+import { Campus } from './campus'
+import { Plan } from './plan'
+
+export const metadata = pageMetadata('/ssn', 'ssn', 'A small live game set on a walkable 3D model of SSN College of Engineering. Walk it, cycle it, be late for class in it.')
+export const viewport: Viewport = { viewportFit: 'cover', interactiveWidget: 'resizes-content', themeColor: '#16202a' }
+
+// Worked out by next.config.ts from what is in the files, and written in here when the site is built.
+const maps = { campus: process.env.SSN_CAMPUS ?? '/ssn/campus.json', land: process.env.SSN_LAND ?? '/ssn/land.json' }
+const plan = process.env.SSN_PLAN ?? '/ssn/plan.svg'
+
+export default async function Page() {
+  // Read per request, so changing the live server doesn't need a new build.
+  await connection()
+  return <Campus endpoint={process.env.SSN_LIVE_URL?.trim() ?? ''} maps={maps} plan={<Plan file={plan} />} />
+}
