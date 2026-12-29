@@ -1,0 +1,33 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "sanjai-ssn",
+  "main": "index.ts",
+  "compatibility_date": "2026-10-26",
+  "workers_dev": true,
+  "preview_urls": false,
+  "durable_objects": {
+    "bindings": [
+      { "name": "CAMPUSES", "class_name": "SsnCampus" },
+      { "name": "LOBBY", "class_name": "SsnLobby" },
+      { "name": "BOARDS", "class_name": "SsnBoards" },
+      { "name": "CONFESSIONS", "class_name": "SsnConfessions" },
+    ],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SsnCampus", "SsnLobby", "SsnBoards"] }, { "tag": "v2", "new_sqlite_classes": ["SsnConfessions"] }],
+  // Per address, per Cloudflare location. High enough for a hostel sharing one address.
+  // BOARD_READS only counts reads that neither the cache below nor the worker's own memory could answer, and everything pressed on the confession board.
+  "ratelimits": [
+    { "name": "ARRIVALS", "namespace_id": "3422", "simple": { "limit": 240, "period": 60 } },
+    { "name": "BOARD_READS", "namespace_id": "3423", "simple": { "limit": 60, "period": 60 } },
+  ],
+  // Keeps the few answers marked public (the boards, for five seconds) in front of the worker, and joins up requests for the same one.
+  "cache": { "enabled": true },
+  "vars": {
+    "ALLOWED_ORIGINS": "https://www.sanjaibalajee.com,https://sanjaibalajee.com",
+    // "phrases": only the ready-made lines. "on": free text, filtered. "off": no chat.
+    "SSN_CHAT": "phrases",
+    // The same three for the confession board, which doesn't follow the chat. "on" works as "phrases" until the two secrets in README.md are set.
+    "SSN_CONFESS": "on",
+  },
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
+}

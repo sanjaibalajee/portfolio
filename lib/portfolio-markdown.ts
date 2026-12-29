@@ -66,6 +66,7 @@ export function portfolioMarkdown(portfolio: typeof Portfolio, site: typeof Site
     '## education',
     `### ${text(education.school)}`,
     `${text(education.degree)} · ${text(education.period)}`,
+    link(education.campus.label, new URL(education.campus.href, site.siteUrl).href),
     '## skills',
     text(skills.join('; ')),
     '## interests',

@@ -7,6 +7,7 @@ import { siteUrl } from '@/lib/site'
 import { getBlogPosts } from '@/lib/blog'
 import { PostList } from '@/components/post-list'
 import { Mark } from '@/components/mark'
+import { CampusCard } from '@/components/campus-card'
 import Link from 'next/link'
 
 export const metadata: Metadata = {
@@ -34,6 +35,7 @@ export default async function Home() {
                     <Mark key={index} tone={part.tone}>{part.text}</Mark>
                   ))}
                 </p>
+                <CampusCard />
                 <section className="border-t border-neutral-300 pt-8 dark:border-neutral-700" aria-labelledby="selected-work">
                   <h2 id="selected-work" className="mb-6 text-2xl font-semibold tracking-tight">selected work</h2>
                   <div className="space-y-6">
@@ -78,6 +80,7 @@ export default async function Home() {
                       <p className="text-sm text-neutral-600 dark:text-neutral-400">{education.period}</p>
                     </div>
                     <p className="text-sm text-neutral-700 sm:text-base dark:text-neutral-300">{education.degree}</p>
+                    <Link href={education.campus.href} prefetch={false} className="mt-2 inline-block py-1 text-xs underline underline-offset-4">{education.campus.label} →</Link>
                   </div>
                 </div>
                 <div className="border-t border-neutral-300 pt-8 dark:border-neutral-700">

@@ -27,7 +27,7 @@ export function Navbar() {
     else if (scroller.scrollLeft < end) scroller.scrollLeft = end
   }, [pathname])
 
-  if (within(pathname, '/party')) return null
+  if (within(pathname, '/party') || within(pathname, '/ssn')) return null
   return (
     <header className="mb-8 tracking-tight">
       <div className="mb-5 flex items-center justify-between gap-3">
