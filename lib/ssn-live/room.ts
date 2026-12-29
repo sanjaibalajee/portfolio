@@ -7,13 +7,14 @@ import { take, type Allowance } from './limits'
 import { isWelcome, Pace, tidy } from './manners'
 import { likeness, readCalled, tellApart } from './names'
 import {
-  believable, CHAT_MODES, CLOSE, COMMON_ROOM, COMMON_SHELVES, EARSHOT, LARGEST, MY_ROOM, nameOf, NAMES, NUDGES, CHAT_PHRASES, QUIET_SWEEPS, REFUSED, SEATS, SETTLE, TABLES, TAKEN, TICK_EVERY, TOP_SPEED, UNDONE, UNREAD,
-  type Board, type ChatMode,
+  believable, CHAT_MODES, CLOSE, COMMON_ROOM, COMMON_SHELVES, EARSHOT, LARGEST, MY_ROOM, nameOf, NAMES, NUDGES, CHAT_PHRASES, QUIET_SWEEPS, REFUSED, SEATS, SETTLE, SIGNAL_LARGEST, TABLES, TAKEN, TICK_EVERY, TOP_SPEED, UNDONE, UNREAD, VOICE_SEATS,
+  type Board, type ChatMode, type NoVoice,
 } from './protocol'
 import { mayPlay, same, spotAt } from './tables'
+import { apart, inReach } from './voice-range'
 import {
-  encodeBest, encodeBye, encodeClock, encodeGames, encodeHello, encodeJukebox, encodeLine, encodeNudged, encodePlayed, encodeRenamed, encodeShelved, encodeSilenced, encodeTick,
-  readClient, stillState, type Arrival, type Change, type Entry, type FromClient, type Profile, type State,
+  encodeBest, encodeBye, encodeClock, encodeGames, encodeHello, encodeJukebox, encodeLine, encodeNudged, encodePass, encodePlayed, encodeRenamed, encodeShelved, encodeSignalled, encodeSilenced, encodeTick, encodeVoices,
+  readClient, SIGNAL, stillState, type Arrival, type Change, type Entry, type FromClient, type Pass, type Profile, type State,
 } from './wire'
 
 export type Seat = {
@@ -46,6 +47,11 @@ export type Keepsake = Profile & {
   /** Sweeps in a row without a word, and the ping time seen at the last one. Counted, not timed, so a clock that jumps can't empty the campus. */
   quiet: number
   pinged: number
+  /** Their page knows what voice is. An older one would leave its messages out of what it says it has read, and in the end be dropped for not listening. */
+  speaks: boolean
+  /** In the call, and who the relay knows them as, or ''. */
+  voice: boolean
+  relayed: string
 }
 
 export type Person = Keepsake & {
@@ -78,6 +84,10 @@ export type Person = Keepsake & {
   notes: Allowance
   moves: Allowance
   names: Allowance
+  calls: Allowance
+  signals: Allowance
+  /** Has asked to be in the call, and the host is seeing about it. */
+  calling: boolean
   pace: Pace
 }
 
@@ -110,6 +120,10 @@ export type RoomHost = {
   keep: (person: Person) => void
   /** Something in `memory()` changed and should be saved within a few seconds. */
   remember: () => void
+  /** Get them a way into the call, then call `admit`. Without this there is no voice here. */
+  admit?: (person: Person) => void
+  /** Whoever the relay knew by this is done with it. */
+  tearUp?: (relayed: string) => void
 }
 
 /** Generous next to what a real client sends (6 a second walking, up to 18 in a game), so a burst after a stall is fine. */
@@ -134,6 +148,10 @@ const FORGET_AFTER = 60_000
 const REPORTS_NEEDED = 3
 const REPORTER_HERE_FOR = 60_000
 const EMPTY = new Uint8Array()
+const CALLS = { rate: 0.05, burst: 4 }
+/** Enough to ring a full call at once. */
+const SIGNALS = { rate: 3, burst: 36 }
+const fits = (data: Uint8Array) => data.length <= (data[0] === SIGNAL ? SIGNAL_LARGEST : LARGEST)
 
 /** A well-mixed number from a visitor's key, so the server decides what each key is called. */
 function mix(key: string, seed: number) {
@@ -204,8 +222,8 @@ export class Room {
     return people >= SEATS || neighbours >= this.limits.perAddress
   }
 
-  /** Null when full. `wish` is the name they would like. */
-  join(seat: Seat, key: string, address: string, wish: number | null = null): Person | null {
+  /** Null when full. `wish` is the name they would like, and `speaks` whether their page can do voice. */
+  join(seat: Seat, key: string, address: string, wish: number | null = null, speaks = false): Person | null {
     if (this.isFull(key, address)) return null
     for (const old of this.people.values()) {
       if (old.key !== key) continue
@@ -218,7 +236,7 @@ export class Room {
     const silencedUntil = Math.max(this.chat.silencedUntil(key, now), this.limits.party ? 0 : this.waryUntil(address, now))
     const person = this.seatPerson(seat, {
       slot: this.freeSlot(), key, address, ref: mix(key, this.salt), name: this.freeName(key, wish), called: '', look: firstLook(key), where: 0, closed: false, listening: true,
-      shown: false, placed: false, silencedUntil, joinedAt: now, spot: 0, spotAt: 0, state: stillState(), quiet: 0, pinged: 0,
+      shown: false, placed: false, silencedUntil, joinedAt: now, spot: 0, spotAt: 0, state: stillState(), quiet: 0, pinged: 0, speaks, voice: false, relayed: '',
     }, true)
     const people: Arrival[] = []
     for (const other of this.people.values()) if (other.shown) people.push(this.arrival(other, now))
@@ -234,6 +252,7 @@ export class Room {
     this.tell(person, encodeJukebox(this.songViews()))
     this.tell(person, encodeGames(this.gameViews()))
     for (const [key, bytes] of Object.entries(this.shelf)) if (Number(key) >= COMMON_SHELVES) this.tell(person, encodeShelved(Number(key), 0, bytes))
+    if (this.host.admit && speaks) this.tell(person, encodeVoices(this.voices()))
     this.host.keep(person)
     this.host.remember()
     this.stir()
@@ -251,6 +270,7 @@ export class Room {
     const person = this.people.get(slot)
     if (!person) return
     this.people.delete(slot)
+    this.hangUp(person)
     if (person.shown) this.left.push(slot)
     const now = this.host.now()
     if (this.games.away(person.key, now)) this.gamesChanged = true
@@ -269,12 +289,12 @@ export class Room {
       this.mistake(person, now)
       // Most of what is lost here is soon said again, but not these two. A move has to be answered, and whoever isn't
       // known to have come into the common room is told nothing about its tables.
-      const lost = this.people.has(slot) && data && data.length <= LARGEST ? readClient(data) : null
+      const lost = this.people.has(slot) && data && fits(data) ? readClient(data) : null
       if (lost?.type === 'shelf') this.giveBack(person, lost.key)
       if (lost?.type === 'profile') this.present(person, lost, now)
       return
     }
-    const message = data && data.length <= LARGEST && readClient(data)
+    const message = data && fits(data) && readClient(data)
     if (!message) return this.mistake(person, now)
     this.answer(person, message, now)
   }
@@ -290,6 +310,8 @@ export class Room {
       case 'phrase': return this.say(person, message.near, message.index, now)
       case 'report': return this.report(person, message.line, now)
       case 'accuse': return this.accuse(person, message.ref, now)
+      case 'voice': return message.on ? this.call(person, now) : this.hangUp(person)
+      case 'signal': return this.signal(person, message.ref, message.text, now)
       case 'nudge': return this.nudge(person, message.who, message.kind, now)
       case 'song': return this.song(person, message, now)
       case 'game': return this.game(person, message, now)
@@ -376,7 +398,7 @@ export class Room {
     }
     const now = this.host.now()
     // Reports from those who had only just arrived count by now, and a name goes on being read without another word from its owner.
-    for (const person of this.people.values()) if (person.called) this.judge(person.key, now)
+    for (const person of [...this.people.values()]) if (person.called || person.voice) this.judge(person.key, now)
     this.jukebox.settle(now)
     this.countListeners(now)
     if (this.games.settle(now)) this.noteGames()
@@ -473,11 +495,11 @@ export class Room {
     this.host.remember()
   }
 
-  /** Only a name somebody typed can be reported. The made-up ones are ours. */
+  /** For a name they typed, or for what they say in the call. A made-up name is ours. */
   private accuse(person: Person, ref: number, now: number) {
     if (!take(person.reports, now, REPORTS.rate, REPORTS.burst)) return
     const about = [...this.people.values()].find(other => other.ref === ref)
-    if (!about?.called || about === person) return
+    if (!about || about === person || !(about.called || about.voice)) return
     this.chat.accuse(about.key, person.key, now)
     this.judge(about.key, now)
     this.host.remember()
@@ -502,6 +524,7 @@ export class Room {
       if (person.called) this.know(person, person.name, '')
       person.silencedUntil = until
       this.wary = [...this.wary.slice(-20), { address: person.address, until }]
+      if (person.voice || person.calling) this.sendOut(person, 'muted')
       this.host.keep(person)
       this.tellSilenced(person, now)
     }
@@ -529,6 +552,83 @@ export class Room {
     if (!NUDGES[kind] || who === person.name + 1 || !take(person.nudges, now, NUDGE.rate, NUDGE.burst)) return
     this.introduce(person)
     for (const other of this.people.values()) if (other.name + 1 === who) this.tell(other, encodeNudged(person.name + 1, kind))
+    this.dropDeaf()
+  }
+
+  // The call. Pages talk to each other through a relay; all that passes through here is who is in it and how to reach them.
+
+  private voices() {
+    return [...this.people.values()].filter(({ voice }) => voice).map(({ ref }) => ref)
+  }
+
+  private tellVoices() {
+    const voices = encodeVoices(this.voices())
+    for (const person of this.people.values()) if (person.speaks) this.tell(person, voices)
+  }
+
+  private call(person: Person, now: number) {
+    if (!this.host.admit || !person.speaks || person.voice || person.calling) return
+    const taken = [...this.people.values()].filter(({ voice, calling }) => voice || calling).length
+    const no: NoVoice | null = this.judge(person.key, now) || this.isSilenced(person, now) ? 'muted' : taken >= VOICE_SEATS ? 'full' : take(person.calls, now, CALLS.rate, CALLS.burst) ? null : 'later'
+    if (no) return this.tell(person, encodePass(null, no))
+    person.calling = true
+    this.host.admit(person)
+  }
+
+  /** The host's answer. They may have thought better of it meanwhile, or gone. */
+  admit(person: Person, found: { pass: Pass; user: string } | null, no: NoVoice = 'down') {
+    if (this.people.get(person.slot) !== person || !person.calling) {
+      if (found?.user) this.host.tearUp?.(found.user)
+      return
+    }
+    person.calling = false
+    if (!found) return this.tell(person, encodePass(null, no))
+    person.voice = true
+    person.relayed = found.user
+    // Before anybody hears that they are there, so that nobody rings them too early.
+    this.tell(person, encodePass(found.pass))
+    this.tellVoices()
+    this.host.keep(person)
+    this.dropDeaf()
+  }
+
+  private hangUp(person: Person) {
+    person.calling = false
+    if (!person.voice) return
+    if (person.relayed) this.host.tearUp?.(person.relayed)
+    person.voice = false
+    person.relayed = ''
+    this.tellVoices()
+    this.host.keep(person)
+  }
+
+  private sendOut(person: Person, no: NoVoice) {
+    this.hangUp(person)
+    this.tell(person, encodePass(null, no))
+  }
+
+  /** Ends the call for everyone here. */
+  endCall(no: NoVoice) {
+    for (const person of [...this.people.values()]) if (person.voice) this.sendOut(person, no)
+  }
+
+  /** How many pairs could be on the line to each other just now. */
+  pairs() {
+    const people = [...this.people.values()].filter(({ voice }) => voice)
+    return people.reduce((sum, person, i) => sum + people.slice(i + 1).filter(other => this.mayRing(person, other)).length, 0)
+  }
+
+  /** Strangers have to be near each other. The pages see to it that a call ends when they no longer are. */
+  private mayRing(a: Person, b: Person) {
+    const spotOf = ({ where, placed, state }: Person) => ({ where, at: placed ? state : null })
+    return inReach(apart(spotOf(a), spotOf(b)), this.limits.party, true)
+  }
+
+  private signal(person: Person, ref: number, text: string, now: number) {
+    if (!person.voice || !take(person.signals, now, SIGNALS.rate, SIGNALS.burst)) return
+    const other = [...this.people.values()].find(one => one.ref === ref)
+    if (!other?.voice || other === person || !this.mayRing(person, other)) return
+    this.tell(other, encodeSignalled(person.ref, text))
     this.dropDeaf()
   }
 
@@ -646,10 +746,12 @@ export class Room {
     const now = this.host.now()
     const allowance = (left: number) => ({ left, at: now })
     const person: Person = {
-      ...keepsake, seat, stateAt: now, heard: counted, sent: 0, read: 0, counted, arriving: false, moved: false, changed: false, held: null, wanted: null, pace: new Pace(),
+      // Whoever was written down before there was voice has neither.
+      ...keepsake, speaks: keepsake.speaks ?? false, voice: keepsake.voice ?? false, relayed: keepsake.relayed ?? '', calling: false, seat, stateAt: now, heard: counted, sent: 0, read: 0, counted, arriving: false, moved: false, changed: false, held: null, wanted: null, pace: new Pace(),
       messages: allowance(MESSAGES.burst), mistakes: allowance(MISTAKES.burst), jumps: allowance(JUMPS.burst), scores: allowance(SCORES.burst),
       looks: allowance(LOOKS.burst), nudges: allowance(NUDGE.burst), songs: allowance(SONGS.burst), reports: allowance(REPORTS.burst),
       games: allowance(GAME.burst), plays: allowance(PLAYS.burst), notes: allowance(NOTES.burst), moves: allowance(MOVES.burst), names: allowance(RENAMES.burst),
+      calls: allowance(CALLS.burst), signals: allowance(SIGNALS.burst),
     }
     this.people.set(person.slot, person)
     return person

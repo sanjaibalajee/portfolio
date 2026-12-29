@@ -2,14 +2,17 @@ import { networkOf } from '../../lib/ssn-live/address'
 import { Boards, isBoard, type BoardsState } from '../../lib/ssn-live/boards'
 import { Lobby, type Listing } from '../../lib/ssn-live/lobby'
 import { CAMPUS_CODE, CLOSE, isParty, PER_ADDRESS, readAvoid, readChatMode, readName, SEATS, SWEEP_EVERY, UNREAD, VERSION, type Board, type Score } from '../../lib/ssn-live/protocol'
+import { VOICE_BYTES } from '../../lib/ssn-live/voice-meter'
 import { Room, type Keepsake, type Memory, type Person, type Seat } from '../../lib/ssn-live/room'
 import { encodeBye } from '../../lib/ssn-live/wire'
 import { ask } from './ask'
 import { confess, type ConfessEnv } from './confessions'
+import { buyPass, hasVoice, isSpent, tearUp, type VoiceEnv } from './voice'
 
 export { SsnConfessions } from './confessions'
+export { SsnVoiceMeter } from './voice'
 
-interface Env extends ConfessEnv {
+interface Env extends ConfessEnv, VoiceEnv {
   CAMPUSES: DurableObjectNamespace
   LOBBY: DurableObjectNamespace
   BOARDS: DurableObjectNamespace
@@ -124,7 +127,7 @@ const worker = {
     if (!CAMPUS_CODE.test(name) || !socket) return reply('null', 404)
     const me = url.searchParams.get('me') ?? ''
     // A new request, so the address itself never travels further than this.
-    return env.CAMPUSES.get(env.CAMPUSES.idFromName(name)).fetch(`https://campus/${name}?me=${encodeURIComponent(me)}&name=${readName(url.searchParams.get('name')) ?? ''}&from=${address}`, { headers: { Upgrade: 'websocket' } })
+    return env.CAMPUSES.get(env.CAMPUSES.idFromName(name)).fetch(`https://campus/${name}?me=${encodeURIComponent(me)}&name=${readName(url.searchParams.get('name')) ?? ''}&from=${address}${url.searchParams.get('voice') === '1' ? '&voice=1' : ''}`, { headers: { Upgrade: 'websocket' } })
   },
 }
 export default worker
@@ -163,6 +166,7 @@ export class SsnCampus {
       score: (person, board, value) => this.ctx.waitUntil(this.score(person, board, value)),
       keep: person => this.keep(person),
       remember: () => this.save(),
+      ...(hasVoice(this.env) && { admit: person => this.ctx.waitUntil(this.admit(room, person)), tearUp: relayed => this.ctx.waitUntil(tearUp(this.env, relayed)) }),
     }, { perAddress: isParty(code) ? SEATS : PER_ADDRESS, unread: UNREAD, chat: readChatMode(this.env.SSN_CHAT, 'phrases'), party: isParty(code) }, memory)
     return room
   }
@@ -177,7 +181,7 @@ export class SsnCampus {
     if (this.room.isFull(key, address)) return turnAway(CLOSE.full)
     const [client, server] = Object.values(new WebSocketPair())
     this.ctx.acceptWebSocket(server)
-    const person = this.room.join(this.seatFor(server), key, address, readName(url.searchParams.get('name')))
+    const person = this.room.join(this.seatFor(server), key, address, readName(url.searchParams.get('name')), url.searchParams.get('voice') === '1')
     if (person) {
       this.sockets.set(person, server)
       this.keep(person)
@@ -211,6 +215,29 @@ export class SsnCampus {
     if (this.room.isForgotten()) this.ctx.storage.kv.delete('campus')
     else await this.ctx.storage.setAlarm(Date.now() + SWEEP_EVERY)
     if (this.room.people.size) await this.tellLobby()
+    await this.readMeter()
+  }
+
+  private async admit(room: Room, person: Person) {
+    try {
+      if (!(await isAllowed(this.env.BOARD_READS, `voice ${person.address}`))) return room.admit(person, null, 'later')
+      if (await isSpent(this.env)) return room.admit(person, null, 'spent')
+      room.admit(person, await buyPass(this.env, Date.now()))
+    } catch (error) {
+      console.warn(`voice: ${error instanceof Error ? error.message : error}`)
+      room.admit(person, null)
+    }
+  }
+
+  /** Counts every pair in the call as if both had talked since the last sweep. */
+  private async readMeter() {
+    const pairs = this.room.pairs()
+    if (!pairs) return
+    try {
+      if (await isSpent(this.env, pairs * 2 * VOICE_BYTES * (SWEEP_EVERY / 1000))) this.room.endCall('spent')
+    } catch {
+      // Counted again at the next sweep. A few seconds that were never written down don't matter.
+    }
   }
 
   private async keepSweeping() {
@@ -226,9 +253,9 @@ export class SsnCampus {
   }
 
   private keep(person: Person) {
-    const { slot, key, address, ref, name, called, look, where, closed, listening, shown, placed, silencedUntil, joinedAt, spot, spotAt, state, quiet, pinged } = person
+    const { slot, key, address, ref, name, called, look, where, closed, listening, shown, placed, silencedUntil, joinedAt, spot, spotAt, state, quiet, pinged, speaks, voice, relayed } = person
     this.sockets.get(person)?.serializeAttachment({
-      slot, key, address, ref, name, called, look, where, closed, listening, shown, placed, silencedUntil, joinedAt, spot, spotAt, state, quiet, pinged, code: this.code,
+      slot, key, address, ref, name, called, look, where, closed, listening, shown, placed, silencedUntil, joinedAt, spot, spotAt, state, quiet, pinged, speaks, voice, relayed, code: this.code,
     } satisfies Kept)
   }
 

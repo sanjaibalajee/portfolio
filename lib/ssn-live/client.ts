@@ -488,7 +488,7 @@ export function createLive(stage: Stage, endpoint: string): Live {
     const asked = campus === greetedOn ? me.name : wish
     let current: WebSocket
     try {
-      current = new WebSocket(`${server.base.replace(/^http/, 'ws')}/campus/${campus}?v=${VERSION}&me=${key}${asked === null ? '' : `&name=${asked}`}`)
+      current = new WebSocket(`${server.base.replace(/^http/, 'ws')}/campus/${campus}?v=${VERSION}&voice=1&me=${key}${asked === null ? '' : `&name=${asked}`}`)
     } catch {
       // For example a plain address from a secure page.
       return tryAgain(MUCH_LATER)
@@ -681,7 +681,12 @@ export function createLive(stage: Stage, endpoint: string): Live {
     if (!hidden()) return wake()
     rest()
     clearTimeout(hiding)
-    hiding = setTimeout(onLeave, HIDDEN_FOR)
+    hiding = setTimeout(onHidden, HIDDEN_FOR)
+  }
+  /** Somebody who is only listening to their friends is still here. */
+  const onHidden = () => {
+    if (company.talking) hiding = setTimeout(onHidden, HIDDEN_FOR)
+    else onLeave()
   }
   const onLeave = () => server && drop('lost')
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility)

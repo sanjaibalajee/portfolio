@@ -11,9 +11,10 @@
       { "name": "LOBBY", "class_name": "SsnLobby" },
       { "name": "BOARDS", "class_name": "SsnBoards" },
       { "name": "CONFESSIONS", "class_name": "SsnConfessions" },
+      { "name": "VOICE_METER", "class_name": "SsnVoiceMeter" },
     ],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SsnCampus", "SsnLobby", "SsnBoards"] }, { "tag": "v2", "new_sqlite_classes": ["SsnConfessions"] }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SsnCampus", "SsnLobby", "SsnBoards"] }, { "tag": "v2", "new_sqlite_classes": ["SsnConfessions"] }, { "tag": "v3", "new_sqlite_classes": ["SsnVoiceMeter"] }],
   // Per address, per Cloudflare location. High enough for a hostel sharing one address.
   // BOARD_READS only counts reads that neither the cache below nor the worker's own memory could answer, and everything pressed on the confession board.
   "ratelimits": [
@@ -28,6 +29,10 @@
     "SSN_CHAT": "phrases",
     // The same three for the confession board, which doesn't follow the chat. "on" works as "phrases" until the two secrets in README.md are set.
     "SSN_CONFESS": "on",
+    // Talking out loud. "on" needs the two TURN secrets in README.md as well, and until then there is no voice.
+    "SSN_VOICE": "on",
+    // Gigabytes a month before voice closes until the next. Cloudflare gives away 1,000.
+    "VOICE_GB": "800",
   },
   "observability": { "enabled": true, "logs": { "invocation_logs": false } },
 }
