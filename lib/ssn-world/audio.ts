@@ -253,7 +253,9 @@ export function createAudio(stage: Stage): AudioSystem {
     // A ride is noticed when it sets off and then forgotten, like your own feet.
     ridden = player.riding && pace > 1 ? ridden + 0.12 : 0
     const used = 1 - 0.5 * smooth(ridden, 4, 14)
-    sound.set('buggy', player.riding === 'buggy' ? 0.22 * Math.min(1, pace / 10) * used : 0, 0, 0, 0.8 + pace / 40)
+    // Your own, or the one you are sitting in the back of.
+    const cart = player.riding === 'buggy' ? pace : stage.passengers?.get(0)?.speed ?? 0
+    sound.set('buggy', 0.22 * Math.min(1, cart / 10) * used, 0, 0, 0.8 + cart / 40)
     sound.set('cycle', player.riding === 'cycle' ? 0.2 * Math.min(1, pace / 8) * used : 0, 0, 0, 0.8 + pace / 40)
   }
 

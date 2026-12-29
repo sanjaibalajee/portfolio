@@ -23,12 +23,14 @@ import type { Point } from './types'
  * Where a rider's hips go, for whoever draws the vehicle: `seat` is the top of the saddle or bench above the ground,
  * `back` is how far behind the rider's position it sits. The cycle's pedals turn once every `gear` metres.
  */
-export const RIDER: Record<RideKind | 'scooter', { seat: number; back: number; gear: number }> = {
+export const RIDER: Record<RideKind | 'passenger', { seat: number; back: number; gear: number }> = {
   cycle: { seat: 0.93, back: 0.12, gear: 5.4 },
   buggy: { seat: 0.62, back: 0.2, gear: 1 },
   scooter: { seat: 0.83, back: 0.26, gear: 1 },
+  /** On one of the benches behind a buggy's driver, whose place is worked out in backseat.ts. */
+  passenger: { seat: 0.62, back: 0, gear: 1 },
 }
-const RIDING: Record<string, number> = { cycle: ACT.cycle, buggy: ACT.buggy, scooter: ACT.scooter }
+const RIDING: Record<string, number> = { cycle: ACT.cycle, buggy: ACT.buggy, scooter: ACT.scooter, passenger: ACT.passenger }
 /** Two wheels lean in a turn, and whoever is on them leans too. */
 const LEANS = new Set<string>(['cycle', 'scooter'])
 
@@ -210,8 +212,10 @@ export function* startPeople(stage: Stage): InSteps<People> {
       const turned = Math.atan2(Math.sin(remote.yaw - visitor.heading), Math.cos(remote.yaw - visitor.heading)) / Math.max(delta, 1e-3)
       visitor.heading = remote.yaw
       visitor.lean += ((remote.riding === 'cycle' ? THREE.MathUtils.clamp((turned * remote.speed) / 9.8, -0.5, 0.5) : 0) - visitor.lean) * ease(6, delta)
+      const bench = stage.passengers?.get(remote.id)
+      if (bench) visitor.yaw = bench.yaw
       const seated = remote.speed < 0.1 && indoors.id === 'common-room' && !!seatAt(remote.position.x, remote.position.z)
-      const top = showVisitor(visitor, remote.position, visitor.yaw, remote.riding, remote.emote, remote.emoteAt, 0, visitor.row, delta, seated, visitor.lean, stage.stunts?.get(remote.id) ?? null)
+      const top = showVisitor(visitor, remote.position, visitor.yaw, bench ? 'passenger' : remote.riding, remote.emote, remote.emoteAt, 0, visitor.row, delta, seated, visitor.lean, stage.stunts?.get(remote.id) ?? null)
       visitor.tag.text = remote.name
       visitor.tag.at.set(visitor.x, top + 0.22, visitor.z)
       if (visitor.tag.at.distanceToSquared(camera.position) < 34 * 34) stage.tags.push(visitor.tag)
@@ -228,7 +232,8 @@ export function* startPeople(stage: Stage): InSteps<People> {
     if (player.view !== 'first' && player.enabled) {
       // A scooter passes for a buggy in `riding` until that list knows about scooters; the walker says which it really is.
       const { mount = player.riding, lean = 0 } = player as Player & { mount?: keyof typeof RIDER | null; lean?: number }
-      showVisitor(self, player.position, player.yaw, player.riding && mount, player.emote, player.emoteAt, player.lift, OWN, delta, player.seated, lean, stage.stunts?.get(0) ?? null)
+      const bench = stage.passengers?.get(0)
+      showVisitor(self, player.position, bench?.yaw ?? player.yaw, bench ? 'passenger' : player.riding && mount, player.emote, player.emoteAt, player.lift, OWN, delta, player.seated, lean, stage.stunts?.get(0) ?? null)
       self.scale = 1
     } else self.fresh = true
   }

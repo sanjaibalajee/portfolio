@@ -17,6 +17,7 @@ export const LATE = {
   games: () => import('./games'),
   festival: () => import('./festival'),
   blows: () => import('./blows'),
+  backseat: () => import('./backseat'),
   confess: () => import('./confession-board'),
   maker: () => import('./maker-banners'),
   traffic: () => import('./traffic'),

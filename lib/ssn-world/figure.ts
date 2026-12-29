@@ -142,6 +142,7 @@ void pose(inout vec3 P,inout vec3 N){
   else if(act>${A.punch - 1}.5&&${is(A.punch)}){xturn=.42;xpitch=.1;xspine=.14;xshR=vec3(1.55,-.12,0.);xelR=vec2(.03,0.);xshL=vec3(.75,.05,.45);xelL=vec2(2.1,0.);xlook=-.35;xnod=.04;joy=.4;}
   else if(act>${A.kick - 1}.5&&${is(A.kick)}){legs=1.;xpitch=-.22;xspine=-.05;xthR=1.62;xknR=.08;xftR=-.35;xthL=-.2;xknL=.12;xftL=.1;xshL=vec3(.75,.55,0.);xshR=vec3(-.6,.6,0.);xelL=xelR=vec2(.5,0.);xnod=.12;joy=.4;}
   else if(act>${A.ouch - 1}.5&&${is(A.ouch)}){legs=1.;xpitch=-.3;xspine=-.22;xthR=.62;xknR=.35;xftR=-.3;xthL=.1;xknL=.2;xftL=.3;xshL=vec3(1.25,.75,0.);xshR=vec3(1.05,.85,0.);xelL=xelR=vec2(.45,0.);xnod=-.3;xtilt=.14;blink=1.;talk=1.;joy=-.9;}
+  else if(act>${A.passenger - 1}.5&&${is(A.passenger)}){legs=1.;xthL=xthR=1.62;xknL=1.95+.08*sin(seed*31.);xknR=1.95-.08*sin(seed*31.);xftL=xknL-xthL;xftR=xknR-xthR;xspine=.04;xshL=xshR=vec3(.55,.06,.1);xelL=xelR=vec2(.6,0.);xlook=.35*sin(t*.3+seed*9.);}
   else if(act>${A.scooter - 1}.5&&act<${A.scooter}.5){legs=1.;xpitch=.12;xthL=xthR=1.64;xknL=xknR=1.47;xftL=xftR=-.05;xshL=xshR=vec3(.98,.2,0.);xelL=xelR=vec2(.18,0.);xnod=-.1;}
   else if(act>40.5){legs=1.;
     // Three ways to dance: the knees give on the beat, the body goes from side to side over two, everybody a little out of step.

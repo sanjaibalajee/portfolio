@@ -57,13 +57,14 @@ export const wayOut = (world: World, doing: Doing) => doing === 'ride' && racing
 
 /** Gets the player out of a match, off a ride, up from a seat or out of a room, whichever they are in. Walking somewhere by themselves comes first. */
 export function stop(world: World) {
-  const { sports, traffic: { rides }, interior, stage, walker } = world
+  const { sports, traffic: { rides }, backseat, interior, stage, walker } = world
   if (walker.journey) return walker.stay()
   switch (doingOf(world)) {
     case 'table': case 'pong': return roomOf(world)?.leave()
     case 'cricket': case 'football': case 'hoops': return sports.leave()
     case 'ride': return racing(world) ? gamesOf(world)?.out() : rides?.park()
     case 'carried':
+      if (backseat.riding === true) return backseat.hopOff()
       if ((rides?.aboard?.speed ?? 0) < 0.5) return rides?.alight()
       return stage.bus.emit('say', { text: 'not while it is moving. wait for the next stop' })
     case 'seated': return getUp(world)
