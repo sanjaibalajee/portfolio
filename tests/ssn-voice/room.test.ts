@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { SIGNAL_LARGEST, VOICE_SEATS } from '../../lib/ssn-live/protocol'
 import { Room, type Person } from '../../lib/ssn-live/room'
-import { Meter, readLimit } from '../../lib/ssn-live/voice-meter'
+import { carried, Meter, readLimit } from '../../lib/ssn-live/voice-meter'
 import { apart, inReach, loudness } from '../../lib/ssn-live/voice-range'
-import { encodeAccuse, encodePass, encodeProfile, encodeSignal, encodeState, encodeVoice, encodeVoices, readClient, readServer, type FromServer, type Pass } from '../../lib/ssn-live/wire'
+import { encodeAccuse, encodeMic, encodePass, encodeProfile, encodeSignal, encodeState, encodeVoice, encodeVoices, readClient, readServer, type FromServer, type Pass } from '../../lib/ssn-live/wire'
 import { at, setUp } from './../ssn/place'
 
 const PASS: Pass = { servers: [{ urls: ['turn:relay.example'], username: 'u', credential: 'c' }], relay: true, until: 5 }
@@ -35,6 +35,7 @@ function withVoice({ party = false } = {}) {
 
 test('the messages survive the trip', () => {
   assert.deepEqual(readClient(encodeVoice(true)), { type: 'voice', on: true })
+  assert.deepEqual([true, false].map(on => readClient(encodeMic(on))), [{ type: 'mic', on: true }, { type: 'mic', on: false }])
   assert.deepEqual(readClient(encodeSignal(4_000_000_000, 'வணக்கம்')), { type: 'signal', ref: 4_000_000_000, text: 'வணக்கம்' })
   assert.deepEqual(readServer(encodeVoices([1, 4_000_000_000]).buffer), { type: 'voices', refs: [1, 4_000_000_000] })
   assert.deepEqual(readServer(encodePass(PASS).buffer as ArrayBuffer), { type: 'pass', pass: PASS, no: 'down' })
@@ -85,7 +86,7 @@ test('a pass for somebody who has gone meanwhile is torn up', () => {
   a.says(encodeVoice(false))
   room.leave(b.person.slot)
   for (const person of asking) room.admit(person, { pass: PASS, user: person.key })
-  assert.deepEqual([torn, room.pairs(), a.person.voice], [['a', 'b'], 0, false])
+  assert.deepEqual([torn, room.lines().open, a.person.voice], [['a', 'b'], 0, false])
 })
 
 test('the call holds so many, and says why to the next', () => {
@@ -106,7 +107,7 @@ test('strangers can only reach whoever is near them, and friends anybody', () =>
     assert.deepEqual([near, far, silent].map(each => each.all('signal').length), [1, party ? 1 : 0, 0])
     assert.equal(near.all('signal')[0].ref, a.person.ref, 'and it says who it is from')
     assert.equal(a.all('signal').length, 0, 'whoever is not in the call reaches nobody')
-    assert.equal(room.pairs(), party ? 3 : 1)
+    assert.equal(room.lines().open, party ? 6 : 2)
   }
 })
 
@@ -115,9 +116,9 @@ test('somebody in their own room is near nobody', () => {
   const [a, b] = [join('a'), join('b')]
   a.enter()
   b.enter()
-  assert.equal(room.pairs(), 1)
+  assert.equal(room.lines().open, 2)
   b.says(encodeProfile({ look: b.person.look, where: 3, closed: false, listening: true }))
-  assert.equal(room.pairs(), 0)
+  assert.equal(room.lines().open, 0)
 })
 
 test('three reports about a voice put it out of the call, and it can\'t come straight back', () => {
@@ -163,6 +164,24 @@ test('voices fade with distance, and friends never quite lose each other', () =>
   assert.ok(loudness(900, true) > 0.2 && loudness(null, true) > 0.2 && loudness(3, true) === 1)
   assert.ok(!inReach(45, false) && inReach(45, false, true) && !inReach(60, false, true) && inReach(null, true) && !inReach(null, false, true))
   assert.equal(apart({ where: 0, at: { x: 0, z: 0 } }, { where: 2, at: { x: 0, z: 0 } }), null)
+})
+
+test('only a mic that is on counts as talking, and so does one nobody has heard about', () => {
+  const { join, room } = withVoice()
+  const [a, b, c] = [join('a'), join('b'), join('c')]
+  a.says(encodeMic(false))
+  for (const each of [a, b, c]) each.enter()
+  assert.deepEqual(room.lines(), { open: 6, talking: 6 }, 'said before they were in the call, so not heard')
+  for (const each of [a, b, c]) each.says(encodeMic(false))
+  assert.deepEqual(room.lines(), { open: 6, talking: 0 })
+  b.says(encodeMic(true))
+  assert.deepEqual(room.lines(), { open: 6, talking: 2 })
+  c.says(encodeState(at({ x: 500, z: 10 })))
+  b.says(encodeVoice(false))
+  b.enter()
+  assert.equal(b.person.mic, true, 'a new call starts from nothing')
+  assert.equal(carried({ open: 0, talking: 0 }, 15), 0)
+  assert.ok(carried({ open: 6, talking: 6 }, 15) > 20 * carried({ open: 6, talking: 0 }, 15))
 })
 
 test('the meter adds up a month, closes at the limit and starts again on the first', () => {

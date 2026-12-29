@@ -1,5 +1,6 @@
 import { ambientAt, GAP_MS, SETLIST, SONG_MS } from '../ssn-live/setlist'
 import type { Jukebox, Sent } from '../ssn-live/social'
+import { createWay } from './chatter'
 import { indoors } from './interior-room'
 import { attends, breathe, createRelay, fakeBeat, mixAt, sideOf, type Mix } from './music-clock'
 import { createPlayer } from './music-player'
@@ -11,7 +12,7 @@ import type { Stage } from './stage'
 /** Where the sound comes from: between the two speaker stacks, at head height. */
 export const SPEAKERS = { x: 132.3, y: 2.6, z: 143.5 }
 
-/** How much the music is covering everything else, 0 to 1. The campus's own sounds should lower themselves by this. */
+/** How much the music, or people talking, is covering everything else, 0 to 1. The campus's own sounds should lower themselves by this. */
 export const hush = { level: 0 }
 
 export type Playing = { track: number; by: string; startedAt: number }
@@ -91,6 +92,7 @@ function createEngine(stage: Stage): Engine {
   let last = 0
   let gone = false
   const relayed = createRelay(() => performance.now() / 1000)
+  const way = createWay()
   const mix: Mix = { volume: 0, pan: 0, cut: 0 }
 
   function change() {
@@ -151,6 +153,8 @@ function createEngine(stage: Stage): Engine {
     if (gone) return
     stepped = performance.now()
     solo.tick()
+    // Voices come first: the music and everything else make room for them.
+    const voices = way.step(delta) * 0.7
     const { camera } = stage
     const [dx, dz] = [SPEAKERS.x - camera.position.x, SPEAKERS.z - camera.position.z]
     distance = Math.hypot(dx, dz, SPEAKERS.y - camera.position.y)
@@ -166,15 +170,15 @@ function createEngine(stage: Stage): Engine {
     const pulse = stage.still ? 0.55 : measured >= 0 ? Math.min(1, 0.18 + measured * 1.5) : fakeBeat(positionSeconds())
     level = breathe(level, pulse, delta, 6, 3)
     if (!hearing) {
-      hush.level = breathe(hush.level, 0, delta, 3, 3)
+      hush.level = breathe(hush.level, voices, delta, 3, 3)
       return
     }
     const e = camera.matrixWorld.elements
     const { volume, pan, cut } = mixAt(distance, inside, roam, relay, mix)
     const loud = gainOf('music')
     attend(attends(attending, volume * loud))
-    player.update(booth.now(), volume * loud * 0.9, pan ? sideOf(dx, dz, -e[8], -e[10]) * pan : 0, cut, delta)
-    hush.level = breathe(hush.level, player.state === 'playing' ? Math.min(1, volume * loud * 2.5) : 0, delta, 3, 3)
+    player.update(booth.now(), volume * loud * 0.9 * way.music, pan ? sideOf(dx, dz, -e[8], -e[10]) * pan : 0, cut, delta)
+    hush.level = breathe(hush.level, Math.max(voices, player.state === 'playing' ? Math.min(1, volume * loud * 2.5) : 0), delta, 3, 3)
   }
 
   const positionSeconds = () => (playing ? (booth.now() - playing.startedAt) / 1000 : 0)

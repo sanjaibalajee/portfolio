@@ -2,7 +2,7 @@ import { networkOf } from '../../lib/ssn-live/address'
 import { Boards, isBoard, type BoardsState } from '../../lib/ssn-live/boards'
 import { Lobby, type Listing } from '../../lib/ssn-live/lobby'
 import { CAMPUS_CODE, CLOSE, isParty, PER_ADDRESS, readAvoid, readChatMode, readName, SEATS, SWEEP_EVERY, UNREAD, VERSION, type Board, type Score } from '../../lib/ssn-live/protocol'
-import { VOICE_BYTES } from '../../lib/ssn-live/voice-meter'
+import { carried } from '../../lib/ssn-live/voice-meter'
 import { Room, type Keepsake, type Memory, type Person, type Seat } from '../../lib/ssn-live/room'
 import { encodeBye } from '../../lib/ssn-live/wire'
 import { ask } from './ask'
@@ -229,12 +229,12 @@ export class SsnCampus {
     }
   }
 
-  /** Counts every pair in the call as if both had talked since the last sweep. */
+  /** Counts everybody whose mic is on now as if it had been since the last sweep. Over a month the ones just missed and the ones just caught even out. */
   private async readMeter() {
-    const pairs = this.room.pairs()
-    if (!pairs) return
+    const lines = this.room.lines()
+    if (!lines.open) return
     try {
-      if (await isSpent(this.env, pairs * 2 * VOICE_BYTES * (SWEEP_EVERY / 1000))) this.room.endCall('spent')
+      if (await isSpent(this.env, carried(lines, SWEEP_EVERY / 1000))) this.room.endCall('spent')
     } catch {
       // Counted again at the next sweep. A few seconds that were never written down don't matter.
     }
@@ -253,9 +253,9 @@ export class SsnCampus {
   }
 
   private keep(person: Person) {
-    const { slot, key, address, ref, name, called, look, where, closed, listening, shown, placed, silencedUntil, joinedAt, spot, spotAt, state, quiet, pinged, speaks, voice, relayed } = person
+    const { slot, key, address, ref, name, called, look, where, closed, listening, shown, placed, silencedUntil, joinedAt, spot, spotAt, state, quiet, pinged, speaks, voice, relayed, mic } = person
     this.sockets.get(person)?.serializeAttachment({
-      slot, key, address, ref, name, called, look, where, closed, listening, shown, placed, silencedUntil, joinedAt, spot, spotAt, state, quiet, pinged, speaks, voice, relayed, code: this.code,
+      slot, key, address, ref, name, called, look, where, closed, listening, shown, placed, silencedUntil, joinedAt, spot, spotAt, state, quiet, pinged, speaks, voice, relayed, mic, code: this.code,
     } satisfies Kept)
   }
 

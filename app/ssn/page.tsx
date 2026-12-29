@@ -2,6 +2,7 @@ import type { Viewport } from 'next'
 import { connection } from 'next/server'
 import { pageMetadata } from '@/lib/site'
 import { Campus } from './campus'
+import { LISTEN } from './first-tap'
 import { Plan } from './plan'
 
 export const metadata = pageMetadata('/ssn', 'ssn campus', 'A small live game set on a walkable 3D model of SSN College of Engineering. Walk it, cycle it, be late for class in it.',
@@ -18,5 +19,10 @@ const live = process.env.VERCEL_ENV === 'production' ? 'https://sanjai-ssn.sanja
 export default async function Page() {
   // Read per request, so changing the live server doesn't need a new build.
   await connection()
-  return <Campus endpoint={(process.env.SSN_LIVE_URL ?? live).trim()} maps={maps} plan={<Plan file={plan} />} />
+  return (
+    <>
+      <script dangerouslySetInnerHTML={{ __html: LISTEN }} />
+      <Campus endpoint={(process.env.SSN_LIVE_URL ?? live).trim()} maps={maps} plan={<Plan file={plan} />} />
+    </>
+  )
 }

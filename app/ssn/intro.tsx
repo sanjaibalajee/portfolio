@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { nameOf } from '@/lib/ssn-live/protocol'
 import { savedCalled, savedName, saveCalled } from '@/lib/ssn-world/my-name'
+import { pressedEarly } from './first-tap'
 import { coveredBy } from './social-read'
 import { campusGuideUrl } from '@/lib/site'
 import { savedStart, startLabel, STARTS, type StartId } from './start'
@@ -84,13 +85,22 @@ function Ways({ onWalk, onLate, box, tight }: Pick<IntroProps, 'onWalk' | 'onLat
   const [choosing, setChoosing] = useState<boolean | null>(null)
   const start = useSyncExternalStore(unchanging, savedStart, () => 'tower' as const)
   const first = useRef<HTMLButtonElement>(null)
+  const name = useRef<HTMLInputElement>(null)
+  const early = useEffectEvent(() => {
+    if (!pressedEarly()) return
+    // Whatever they had typed by then. It is judged on the way in.
+    const typed = name.current?.value.trim()
+    if (typed) saveCalled(typed)
+    onWalk(savedStart())
+  })
+  useEffect(() => early(), [])
   // Only when the buttons under the finger have just been swapped.
   useEffect(() => {
     if (choosing !== null) first.current?.focus({ preventScroll: true })
   }, [choosing])
   if (!choosing) {
     return (
-      <form className="flex flex-wrap gap-x-2.5 gap-y-2" onSubmit={event => {
+      <form method="dialog" className="flex flex-wrap gap-x-2.5 gap-y-2" onSubmit={event => {
         event.preventDefault()
         keep()
         onWalk(start)
@@ -99,7 +109,7 @@ function Ways({ onWalk, onLate, box, tight }: Pick<IntroProps, 'onWalk' | 'onLat
           <label htmlFor={id} className="font-semibold">your name</label>
           <span id={`${id}-note`} role="status" className={`ml-2 ${says ? 'text-[#ffcf4a]' : 'text-white/80'}`}>{says || 'everyone here sees it, crows too.'}</span>
         </p>
-        <input {...input} id={id} aria-describedby={`${id}-note`} aria-invalid={!!says} maxLength={120} enterKeyHint="go" autoComplete="off" autoCapitalize="words" autoCorrect="off" spellCheck={false}
+        <input ref={name} {...input} id={id} aria-describedby={`${id}-note`} aria-invalid={!!says} maxLength={120} enterKeyHint="go" autoComplete="off" autoCapitalize="words" autoCorrect="off" spellCheck={false}
           className={`min-h-12 min-w-0 flex-[1_1_min(9rem,144px)] rounded-lg border border-white/40 bg-black/65 px-3.5 text-base text-white placeholder:text-white/60 ${focus}`} />
         {/* It must not take the focus: the keyboard would go, and the button would move from under the finger. */}
         <button type="submit" onMouseDown={event => event.preventDefault()} className={`${main} bg-[#ffcf4a] text-neutral-950 hover:bg-[#ffdd80]`}>walk in{start !== 'tower' && `, ${startLabel(start)}`}</button>

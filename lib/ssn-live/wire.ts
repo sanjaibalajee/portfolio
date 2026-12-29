@@ -78,6 +78,8 @@ export type FromClient =
   | { type: 'shelf'; key: number; bytes: Uint8Array }
   /** Into the call or out of it. Nobody is in it who hasn't asked. */
   | { type: 'voice'; on: boolean }
+  /** Whether their mic is on, for the meter. Whoever never says is counted as talking. */
+  | { type: 'mic'; on: boolean }
   /** For one other person in the call, by their `ref`. What it says is between the two pages. */
   | { type: 'signal'; ref: number; text: string }
 
@@ -263,6 +265,7 @@ export function encodeAccuse(ref: number) {
 }
 
 export const encodeVoice = (on: boolean) => new Uint8Array([VOICE, Number(on)])
+export const encodeMic = (on: boolean) => new Uint8Array([VOICE, 2 + Number(on)])
 
 const signal = (type: number, ref: number, text: string) => {
   const head = new Uint8Array(5)
@@ -396,7 +399,7 @@ function readSocial(bytes: Uint8Array, view: DataView): FromClient | null {
     case ACCUSE:
       return size === 5 ? { type: 'accuse', ref: view.getUint32(1) } : null
     case VOICE:
-      return size === 2 && bytes[1] < 2 ? { type: 'voice', on: bytes[1] === 1 } : null
+      return size === 2 && bytes[1] < 4 ? { type: bytes[1] < 2 ? 'voice' : 'mic', on: bytes[1] % 2 === 1 } : null
     case SIGNAL: {
       const text = size > 5 ? readText(bytes.subarray(5)) : null
       return text === null ? null : { type: 'signal', ref: view.getUint32(1), text }

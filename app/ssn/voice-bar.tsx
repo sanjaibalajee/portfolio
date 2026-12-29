@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Mic, MicOff, Phone } from 'lucide-react'
 import type { World } from '@/lib/ssn-world'
+import { chatter } from '@/lib/ssn-world/chatter'
 import { rowOf } from '@/lib/ssn-world/controls-keys'
 import { CapInline } from './keys'
 import { socialOf } from './read'
@@ -38,6 +39,7 @@ export function VoiceBar({ world, ticker }: { world: World; ticker: Ticker }) {
       window.removeEventListener('blur', quiet)
       document.removeEventListener('visibilitychange', away)
       endVoice()
+      chatter.on = false
     }
   }, [world])
 
@@ -51,6 +53,7 @@ export function VoiceBar({ world, ticker }: { world: World; ticker: Ticker }) {
       const talking = voice ? people.filter(({ ref }) => voice.talking(ref)).map(({ name }) => name) : []
       next = { status: voice?.status ?? 'off', mic: !!voice?.micOn, speaking: !!voice?.speaking, count: people.length, names: talking.length > 2 ? `${talking.length} people` : talking.join(' and ') }
     }
+    chatter.on = next.status === 'on' && (next.speaking || next.names !== '')
     const mark = JSON.stringify(next)
     if (mark === last.current) return
     last.current = mark
