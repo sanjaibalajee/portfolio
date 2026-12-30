@@ -110,7 +110,7 @@ type Finer = Awaited<ReturnType<typeof fetchFiner>>
 const FINER = 8000
 
 /** The parts that carry on while you are inside a room; the campus outside stands still and is not drawn. */
-const INDOORS = new Set(['live', 'weather', 'people', 'audio', 'music', 'interior', 'library', 'dressing', 'company', 'common', 'games', 'festival', 'blows', 'backseat'])
+const INDOORS = new Set(['live', 'weather', 'people', 'audio', 'music', 'interior', 'library', 'dressing', 'company', 'common', 'games', 'festival', 'blows', 'backseat', 'birthday'])
 
 /** Milliseconds between pictures while resting. Over a second, or the page takes it for a slow device (`judgePace` in app/ssn/safety.ts). */
 const REST = 1100
@@ -547,12 +547,13 @@ function* construct(canvas: HTMLCanvasElement, campus: Campus, { tier, still, li
   const playing = () => typeof sports.current?.line === 'string' || ['ready', 'play'].includes(games.session?.round?.phase ?? '')
   const blows = part('blows', from => from.createBlows(stage, { social, busy: playing }))
   const backseat = part('backseat', from => from.createBackseat(stage, { social, busy: playing }))
+  const birthday = part('birthday', from => from.createBirthday(stage, { social, busy: playing }))
   const confess = part('confess', from => from.createConfessionBoard(stage, endpoint, people))
   const banners = part('maker', from => from.createMakerBanners(stage))
   const company = part('company', from => from.createCompany(stage, live))
   const common = part('common', from => from.createCommonRoom(stage, company))
   const named: [string, System][] = [
-    ['live', live], ['company', company], ['common', common], ['weather', weather], ['traffic', traffic], ['backseat', backseat], ['people', people], ['interior', interior], ['library', library], ['dressing', dressing], ['shops', shops], ['fun', fun], ['sports', sports], ['music', music], ['games', games], ['festival', festival], ['blows', blows], ['confess', confess], ['maker', banners], ['quests', quests], ['audio', audio],
+    ['live', live], ['company', company], ['common', common], ['weather', weather], ['traffic', traffic], ['backseat', backseat], ['people', people], ['interior', interior], ['library', library], ['dressing', dressing], ['shops', shops], ['fun', fun], ['sports', sports], ['music', music], ['games', games], ['festival', festival], ['blows', blows], ['birthday', birthday], ['confess', confess], ['maker', banners], ['quests', quests], ['audio', audio],
   ]
   const systems = named.map(([name, system]) => ({
     name, system,
@@ -729,7 +730,7 @@ function* construct(canvas: HTMLCanvasElement, campus: Campus, { tier, still, li
   const late = createLate<Part>(([
     ['live', live, { early: true }], ['people', people, { early: true }], ['shops', shops, { early: true }], ['quests', quests, { early: true }],
     ['company', company, { after: 'live' }], ['fun', fun], ['audio', audio], ['sports', sports], ['dressing', dressing], ['library', library],
-    ['common', common, { after: 'company' }], ['music', music, { after: 'live' }], ['games', games], ['festival', festival], ['blows', blows, { after: 'live' }], ['backseat', backseat, { after: 'live' }], ['confess', confess, { after: 'people' }], ['maker', banners],
+    ['common', common, { after: 'company' }], ['music', music, { after: 'live' }], ['games', games], ['festival', festival], ['blows', blows, { after: 'live' }], ['backseat', backseat, { after: 'live' }], ['birthday', birthday, { after: 'live' }], ['confess', confess, { after: 'people' }], ['maker', banners],
     // Plans every journey when it starts, which is the heaviest of them.
     ['traffic', traffic, { patient: true }],
   ] as [Part, System, { early?: boolean; patient?: boolean; after?: Part }?][]).map(([name, system, how]) => ({
@@ -1077,7 +1078,7 @@ function* construct(canvas: HTMLCanvasElement, campus: Campus, { tier, still, li
       player.view = player.view === 'first' ? 'third' : 'first'
     },
     present, post,
-    stage, bus, weather, audio, live, quests, sports, traffic, people, shops, fun, music, interior, library, dressing, company, common, games, festival, blows, backseat, confess,
+    stage, bus, weather, audio, live, quests, sports, traffic, people, shops, fun, music, interior, library, dressing, company, common, games, festival, blows, backseat, birthday, confess,
     /**
      * For screenshots and tests. Holds the camera at one spot (or on the player when `from` is null),
      * runs the world on by `seconds` in small steps, then draws one frame.

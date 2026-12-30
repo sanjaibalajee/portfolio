@@ -19,6 +19,7 @@ export const pageOf = (id: Page) => PAGES.find(page => page.id === id)!
 export const ACTIONS = {
   today: { name: 'what\'s on', note: 'the college calendar, a small task for today, and what you kept' },
   confess: { name: 'confessions', note: 'the board by the clock tower. read a few, or add yours' },
+  birthday: { name: 'celebrate a birthday', note: 'cake, candles and confetti at vama sundari park clock tower' },
   request: { name: 'request a feature', note: 'ask for something new on campus, or upvote an idea' },
   sound: { name: 'sound', note: 'birds, traffic, rain and footsteps. nothing to download' },
   selfie: { name: 'selfie', note: 'turns the camera to face you. press view to turn it back' },

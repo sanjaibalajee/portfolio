@@ -51,10 +51,18 @@ export type Mount = RideKind
  */
 const RIDES = {
   cycle: { cruise: 8.5, top: 13, reverse: 1.6, pull: 4.2, brake: 7.5, drag: 0.22, air: 0.011, base: 1.08, turn: 0.75, grip: 7, quick: 7, width: 0.36, nose: 0.75, tail: 0.6, eye: 1.5, back: 0.45, reach: 1.1, selfie: 1.35, bell: 'cycle' },
-  scooter: { cruise: 11, top: 14.5, reverse: 1.2, pull: 4.6, brake: 8, drag: 0.5, air: 0.007, base: 1.2, turn: 0.7, grip: 6.6, quick: 6, width: 0.38, nose: 0.72, tail: 0.7, eye: 1.52, back: 0.4, reach: 1.2, selfie: 1.3, bell: 'auto' },
+  scooter: { cruise: 11, top: 14.5, reverse: 1.2, pull: 4.6, brake: 8, drag: 0.5, air: 0.007, base: 1.2, turn: 0.7, grip: 6.6, quick: 9, width: 0.38, nose: 0.72, tail: 0.7, eye: 1.52, back: 0.4, reach: 1.2, selfie: 1.3, bell: 'auto' },
   buggy: { cruise: 10, top: 14.5, reverse: 3.2, pull: 2.6, brake: 6, drag: 0.7, air: 0.006, base: 2.48, turn: 0.62, grip: 5.2, quick: 3.4, width: 0.72, nose: 0.95, tail: 1.75, eye: 1.56, back: 0.32, reach: 1.6, selfie: 1.05, bell: 'car' },
 } as const
 type Ride = (typeof RIDES)[Mount]
+/**
+ * What a scooter does on top, so that a key, which is either down or not, still turns it like a hand would.
+ * `into` and `out` are how quickly the hands go to where they are wanted and come back, `led` the same for whatever
+ * steers little by little already: the road in a race, where you look, and being taken somewhere,
+ * `spin` the most it comes round in a second at any speed, `sway` how much of the slow wobble is left,
+ * and `follow` how quickly the camera behind comes round after it, never more than `trail` behind.
+ */
+const SMOOTH = { into: 7, out: 8.5, led: 14, spin: 1.6, sway: 0.35, follow: 8, trail: 0.3 }
 /** Sitting in the bus: nothing to drive, but a good deal to stand back from. */
 const ABOARD = { eye: 1.2, back: 0, reach: 2.7, selfie: 0.95 }
 
@@ -174,6 +182,10 @@ export class Walker implements Player {
   private scraping = false
   private drive = 0
   private turning = 0
+  /** Where the hands are on a scooter's handlebars, -1 to 1, on their way to where the keys or the thumb want them. */
+  private hands = 0
+  /** How far the camera behind a scooter has still to come round. */
+  private trail = 0
   /** Looking aside while riding, from behind or being walked, and how long since you last did. */
   private glance = 0
   private rested = 0
@@ -516,7 +528,7 @@ export class Walker implements Player {
     this.yaw = Math.atan2(-(lx - x), -(lz - z))
     this.pitch = 0.02
     this.velocity.set(0, 0)
-    this.lift = this.rise = this.drive = this.lean = this.steer = this.turning = this.glance = this.swing = this.speed = this.dip = this.dipping = this.wobble = 0
+    this.lift = this.rise = this.drive = this.lean = this.steer = this.turning = this.hands = this.trail = this.glance = this.swing = this.speed = this.dip = this.dipping = this.wobble = 0
     this.slip.set(0, 0, 0)
     this.eye = EYE
     this.seated = false
@@ -547,7 +559,7 @@ export class Walker implements Player {
     this.position.z = z
     this.yaw = yaw
     this.riding = this.mount = kind
-    this.drive = this.steer = this.turning = this.glance = this.lean = this.lift = this.rise = 0
+    this.drive = this.steer = this.turning = this.hands = this.trail = this.glance = this.lean = this.lift = this.rise = 0
     this.velocity.set(0, 0)
     this.emote = -1
     this.seated = false
@@ -559,7 +571,8 @@ export class Walker implements Player {
     const { x, z } = this.position
     const width = this.mount ? RIDES[this.mount].width : FOOT
     this.yaw += this.glance
-    this.glance = this.drive = this.steer = this.lean = 0
+    if (this.view === 'third') this.swing += this.trail
+    this.glance = this.drive = this.steer = this.hands = this.trail = this.lean = 0
     this.velocity.set(0, 0)
     this.riding = this.mount = null
     // The driver's side first, then round to the back.
@@ -918,8 +931,15 @@ export class Walker implements Player {
     // Steer with the keys or stick. With no steering, going forward follows where you look.
     this.rested += delta
     const following = !led && !x && y > 0.05 && Math.abs(this.glance) > 0.01
-    const wish = led ? led.steer : x ? -x : following ? clamp(this.glance * 2.2, -1, 1) : 0
-    const limit = Math.min(ride.turn, Math.atan((ride.base * ride.grip) / Math.max(1, this.drive * this.drive)))
+    const smooth = this.mount === 'scooter' ? SMOOTH : null
+    const asked = led ? led.steer : x ? -x : following ? clamp(this.glance * 2.2, -1, 1) : 0
+    // Letting go, or going over to the other side, is quicker than leaning in.
+    const leaving = asked * this.hands < 0 || Math.abs(asked) < Math.abs(this.hands)
+    if (smooth) this.hands = near(this.hands, asked, led || following || this.pullUp ? smooth.led : leaving ? smooth.out : smooth.into, delta)
+    const wish = smooth ? this.hands : asked
+    let limit = Math.min(ride.turn, Math.atan((ride.base * ride.grip) / Math.max(1, this.drive * this.drive)))
+    if (smooth) limit = Math.min(limit, Math.atan((ride.base * smooth.spin) / Math.max(1, Math.abs(this.drive))))
+    const before = this.yaw
     this.steer = near(this.steer, wish * limit, ride.quick, delta)
     let spin = (this.drive * Math.tan(this.steer)) / ride.base
     // Shuffle round on the spot when barely moving, so a wall in front is never a trap.
@@ -932,8 +952,9 @@ export class Walker implements Player {
     // Two wheels are steady at speed, unsure of themselves when slow, and lean on a foot when stopped.
     this.wobble += delta
     const unsure = !slim || this.calm ? 0 : Math.max(0, 1 - Math.abs(this.drive) / 3.2)
-    const sway = Math.abs(this.drive) > 0.25 ? Math.sin(this.wobble * 5.3) * 0.045 * unsure : 0.075 * unsure
-    this.yaw += Math.abs(this.drive) > 0.25 ? Math.cos(this.wobble * 5.3) * 0.05 * unsure * delta : 0
+    const sway = Math.abs(this.drive) > 0.25 ? Math.sin(this.wobble * 5.3) * 0.045 * unsure * (smooth?.sway ?? 1) : 0.075 * unsure
+    // Only a cycle is light enough for that to push its nose about.
+    this.yaw += !smooth && Math.abs(this.drive) > 0.25 ? Math.cos(this.wobble * 5.3) * 0.05 * unsure * delta : 0
     const tip = slim ? Math.atan((this.drive * this.turning) / 9.8) + sway : -(this.drive * this.turning) / 160
     this.lean = near(this.lean, clamp(tip, -0.62, 0.62), 7, delta)
 
@@ -960,6 +981,8 @@ export class Walker implements Player {
       }
       if (!open) this.drive = Math.abs(this.drive) > 3 ? this.drive * -0.16 : 0
     }
+    // Looking where you steer keeps the view still by itself, so there is nothing to come round after.
+    if (smooth) this.trail = this.calm ? 0 : clamp(near(this.trail, 0, smooth.follow, delta) - (following ? 0 : this.yaw - before), -smooth.trail, smooth.trail)
     const moved = Math.hypot(position.x - ox, position.z - oz)
     this.speed = moved / Math.max(delta, 1e-4)
     this.travelled += moved * Math.sign(this.drive || 1)
@@ -994,7 +1017,7 @@ export class Walker implements Player {
   /** Where a view would like the camera, as an offset from your head, and which way it looks. */
   private frame(ride: Pick<Ride, 'reach' | 'selfie'> | typeof ABOARD | null) {
     const { want, aim, euler, pitch, view } = this
-    const yaw = this.yaw + this.glance + this.swing
+    const yaw = this.yaw + this.glance + this.swing + (view === 'third' ? this.trail : 0)
     if (view === 'above') {
       want.set(0, this.far, this.far * 0.34)
       aim.setFromEuler(euler.set(-Math.atan2(1, 0.34), 0, 0))

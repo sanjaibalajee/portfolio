@@ -71,6 +71,8 @@ export function directory(campus: Campus): Spot[] {
   const { x, z } = shopAt('rishabs')
   add({ id: 'lawn', label: 'the big lawn', group: 'around', middle: [x + 40, z], door: [x + 32, z], face: [-1, 0] })
   add({ id: 'theatre', label: 'open-air theatre', group: 'around', middle: [134, 141], door: [122, 129], face: [-0.707, -0.707] })
+  const tower = spots.get('tower')
+  if (tower) add({ id: 'vama-sundari-park', label: 'vama sundari park', group: 'around', middle: TOWER, door: TOWER, face: tower.face })
   return [...spots.values()]
 }
 

@@ -33,7 +33,7 @@ const LISTS: Partial<Record<FamilyName, Clip[]>> = {
   body: ['jump', 'land'],
   ball: ['kick', 'bat', 'wicket'],
   own: ['hornCycle'],
-  win: ['goal', 'pickup'],
+  win: ['goal', 'pickup', 'birthday'],
   pop: ['emote'],
   bird: ['koel', 'mynah1', 'mynah2', 'crow', 'tweet1', 'tweet2', 'dove'],
   cricket: ['cricket1', 'cricket2'],
