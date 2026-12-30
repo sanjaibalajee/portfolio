@@ -149,6 +149,7 @@ export function createAudio(stage: Stage): AudioSystem {
     play(found >= total ? 'goal' : 'pickup', { rate: found >= total ? 1.12 : 0.9 + 0.3 * (found / Math.max(1, total)) }, 0.3))
   hear('kick', ({ at, power }) => play('kick', { ...place(at, 8, 120), rate: between(0.92, 1.08) }, 0.25 + 0.3 * Math.min(1, power)))
   hear('goal', () => play('goal', {}, 0.3))
+  hear('birthday', () => play('birthday', {}, 0.34))
   hear('bat', ({ quality }) => play('bat', { rate: 0.8 + 0.25 * quality }, 0.25 + 0.15 * quality))
   hear('wicket', () => play('wicket', { rate: 0.85 }, 0.28))
   hear('crowd', ({ mood }) => play(mood === 'cheer' ? 'cheer' : 'groan', { pan: between(-0.3, 0.3), rate: between(0.92, 1.06) }, 0.35))

@@ -78,6 +78,7 @@ export type Happenings = {
   /** One visitor's fist or foot meeting another. */
   hit: { at: THREE.Vector3; kind: 'punch' | 'kick' }
   goal: { score: number }
+  birthday: undefined
   bat: { quality: number; runs: number }
   wicket: undefined
   crowd: { mood: 'cheer' | 'groan' }

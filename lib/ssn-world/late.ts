@@ -18,6 +18,7 @@ export const LATE = {
   festival: () => import('./festival'),
   blows: () => import('./blows'),
   backseat: () => import('./backseat'),
+  birthday: () => import('./birthday'),
   confess: () => import('./confession-board'),
   maker: () => import('./maker-banners'),
   traffic: () => import('./traffic'),

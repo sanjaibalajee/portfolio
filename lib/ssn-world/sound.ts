@@ -410,6 +410,23 @@ function chime(notes: number[], gap: number, decay: number): Recipe {
   }
 }
 
+/** Warm music-box phrase of Happy Birthday to You, kept under 3 kHz. */
+function birthday(rate: number) {
+  const notes: [hz: number, at: number, decay: number][] = [
+    [523.25, 0.0, 0.16],
+    [523.25, 0.2, 0.16],
+    [587.33, 0.38, 0.24],
+    [523.25, 0.72, 0.24],
+    [698.46, 1.06, 0.24],
+    [659.25, 1.4, 0.42],
+  ]
+  const wave = blank(rate, 2.75)
+  for (const [hz, at, decay] of notes) {
+    mix(wave, struck(rate, decay * 3.2, [[hz, 1, decay], [hz * 2, 0.2, decay * 0.45]], 0.012), Math.floor(rate * at))
+  }
+  return level(wave, 0.6)
+}
+
 function pop(rate: number) {
   return level(tone(rate, 0.09, t => 420 + 2200 * t, t => hold(t, 0.09, 0.03)), 0.5)
 }
@@ -491,7 +508,7 @@ const RECIPES = {
   hornBus: horn([233, 294], 0.5, 1, 700), hornCar: horn([330, 415], 0.28, 1, 900),
   hornAuto: horn([440, 554], 0.11, 2, 1100), hornCycle: tring,
   bell, kick, bat: knock(1), wicket: clatter, cheer, groan,
-  goal: chime([523.25, 659.25, 783.99, 1046.5], 0.09, 0.3), pickup: chime([659.25, 987.77], 0.075, 0.2),
+  goal: chime([523.25, 659.25, 783.99, 1046.5], 0.09, 0.3), pickup: chime([659.25, 987.77], 0.075, 0.2), birthday,
   emote: pop, hum, roll,
 } satisfies Record<string, Recipe>
 
